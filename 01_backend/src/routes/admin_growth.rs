@@ -182,7 +182,7 @@ pub struct Trend {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Channel {
-    /// search | direct | sns | share | referral | campaign
+    /// search | direct | sns | ai | share | referral | campaign (팀 테스트 internal 은 빼고 보냄)
     pub key: &'static str,
     pub users: f64,
 }
@@ -570,15 +570,24 @@ async fn load(c: &AmplitudeClient, p: &GrowthPeriod) -> Result<GrowthData, Strin
 }
 
 /// 유입 채널 분류: utm_source 가 있으면 그것으로, 없으면 들어온 사이트(referring_domain)로
+///
+/// - `internal`: 팀 테스트(utm_source 가 test·qa·internal·claude_ 로 시작) → 채널 집계에서 뺌
+/// - 로그인(카카오·구글·네이버) 화면이나 우리 사이트에서 돌아온 경우는 원래 유입을 알 수 없어 `direct`
+///   (2026-11-30 부터 브라우저 SDK 가 이 리퍼러로 유입을 덮어쓰지 않음. 그 전 사용자 속성 보정용)
+/// - `ai`: ChatGPT·Perplexity·Gemini·Claude 등 AI 답변의 링크
 pub fn channel_of(utm_source: &str, referring_domain: &str) -> &'static str {
     let none = |s: &str| {
         let s = s.trim();
         s.is_empty() || s == "(none)" || s == "null" || s == "EMPTY"
     };
     const SEARCH: [&str; 6] = ["naver", "google", "daum", "bing", "zum", "yahoo"];
-    const SNS: [&str; 12] = [
+    const SNS: [&str; 16] = [
         "instagram",
+        // 인스타그램 프로필 링크는 utm_source=ig 를 자동으로 붙임
+        "ig",
+        "insta",
         "facebook",
+        "fb",
         "kakao",
         "kakaotalk",
         "youtube",
@@ -589,15 +598,33 @@ pub fn channel_of(utm_source: &str, referring_domain: &str) -> &'static str {
         "band",
         "blog",
         "cafe",
+        "naver_blog",
     ];
+    const AI: [&str; 10] = [
+        "chatgpt",
+        "chatgpt.com",
+        "openai",
+        "perplexity",
+        "perplexity.ai",
+        "gemini",
+        "claude",
+        "claude.ai",
+        "copilot",
+        "wrtn",
+    ];
+    const INTERNAL_PREFIX: [&str; 4] = ["test", "qa", "internal", "claude_"];
     if !none(utm_source) {
         let u = utm_source.trim().to_lowercase();
-        return if u == "share" {
+        return if INTERNAL_PREFIX.iter().any(|p| u.starts_with(p)) {
+            "internal"
+        } else if u == "share" {
             "share"
         } else if SEARCH.contains(&u.as_str()) {
             "search"
         } else if SNS.contains(&u.as_str()) {
             "sns"
+        } else if AI.contains(&u.as_str()) {
+            "ai"
         } else {
             "campaign"
         };
@@ -608,6 +635,29 @@ pub fn channel_of(utm_source: &str, referring_domain: &str) -> &'static str {
     let d = referring_domain.trim().to_lowercase();
     let d = d.trim_start_matches("www.").trim_start_matches("m.");
     let is = |host: &str| d == host || d.ends_with(&format!(".{host}"));
+    // 로그인 화면·우리 사이트 = 원래 유입을 잃은 경우
+    if is("accounts.kakao.com")
+        || is("kauth.kakao.com")
+        || is("accounts.google.com")
+        || d.starts_with("accounts.google.")
+        || is("nid.naver.com")
+        || is("nyangjipsa.vercel.app")
+        || d == "localhost"
+        || d == "127.0.0.1"
+    {
+        return "direct";
+    }
+    // AI 답변 링크 (gemini.google.com 은 구글 검색보다 먼저)
+    if is("chatgpt.com")
+        || is("chat.openai.com")
+        || is("perplexity.ai")
+        || is("gemini.google.com")
+        || is("claude.ai")
+        || is("copilot.microsoft.com")
+        || is("wrtn.ai")
+    {
+        return "ai";
+    }
     // 네이버 블로그·카페는 검색보다 SNS(커뮤니티)에 가까움
     if is("blog.naver.com") || is("cafe.naver.com") || is("cafe.daum.net") || is("tistory.com") {
         "sns"
@@ -647,6 +697,10 @@ fn classify_channels(seg: &Segmentation) -> Vec<Channel> {
         }
         let mut parts = label.split(';').map(str::trim);
         let key = channel_of(parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        // 팀 테스트 방문은 유입 채널에서 뺌
+        if key == "internal" {
+            continue;
+        }
         match sum.iter_mut().find(|(k, _)| *k == key) {
             Some((_, v)) => *v += users,
             None => sum.push((key, *users)),
@@ -767,6 +821,21 @@ mod tests {
         assert_eq!(channel_of("", "www.google.co.kr"), "search");
         assert_eq!(channel_of("", "l.instagram.com"), "sns");
         assert_eq!(channel_of("", "example.org"), "referral");
+        // 인스타 프로필 링크 자동 utm·AI 답변 링크·테스트
+        assert_eq!(channel_of("ig", "l.instagram.com"), "sns");
+        assert_eq!(channel_of("instagram", "(none)"), "sns");
+        assert_eq!(channel_of("chatgpt.com", "(none)"), "ai");
+        assert_eq!(channel_of("", "chatgpt.com"), "ai");
+        assert_eq!(channel_of("", "gemini.google.com"), "ai");
+        assert_eq!(channel_of("claude_check", ""), "internal");
+        assert_eq!(channel_of("test_story", ""), "internal");
+        // 로그인 화면에서 돌아온 것은 유입이 아님 (원래 유입을 알 수 없어 직접 방문)
+        assert_eq!(channel_of("(none)", "accounts.kakao.com"), "direct");
+        assert_eq!(channel_of("(none)", "kauth.kakao.com"), "direct");
+        assert_eq!(channel_of("(none)", "accounts.google.com"), "direct");
+        assert_eq!(channel_of("(none)", "nid.naver.com"), "direct");
+        // 카카오 로그인이 아닌 카카오(톡·채널) 링크는 그대로 SNS
+        assert_eq!(channel_of("(none)", "talk.kakao.com"), "sns");
 
         let seg = Segmentation {
             found: true,
@@ -776,13 +845,14 @@ mod tests {
                 "naver; (none)".into(),
                 "share; (none)".into(),
                 "(none); instagram.com".into(),
+                "claude_check; (none)".into(),
             ],
-            totals: vec![5.0, 2.0, 1.0, 0.0, 4.0],
+            totals: vec![5.0, 2.0, 1.0, 0.0, 4.0, 3.0],
             ..Default::default()
         };
         let ch = classify_channels(&seg);
         let pairs: Vec<(&str, f64)> = ch.iter().map(|c| (c.key, c.users)).collect();
-        // 0 명인 공유 채널은 빠짐
+        // 0 명인 공유 채널·팀 테스트는 빠짐
         assert_eq!(pairs, vec![("direct", 5.0), ("sns", 4.0), ("search", 3.0)]);
     }
 

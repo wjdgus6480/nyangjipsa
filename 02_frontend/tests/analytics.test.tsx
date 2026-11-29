@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { createSdkAnalytics, analytics, type AmplitudeClient } from "../src/services/analytics/analytics";
+import { attributionExcludedReferrers, createSdkAnalytics, analytics, type AmplitudeClient } from "../src/services/analytics/analytics";
 import { captureUtm, parseUtm, resetUtmForTest } from "../src/services/analytics/attribution";
 import { createConsultTracker } from "../src/services/analytics/consult";
 import { feeViewProps, kstDay } from "../src/services/analytics/feeView";
@@ -61,7 +61,13 @@ describe("SDK 분석", () => {
     a.track("landing_viewed");
     expect(client.init).toHaveBeenCalledTimes(1);
     const opts = client.init.mock.calls[0][1]!;
-    expect(opts.autocapture).toMatchObject({ attribution: true, pageViews: false, formInteractions: false, elementInteractions: false });
+    expect(opts.autocapture).toMatchObject({ pageViews: false, formInteractions: false, elementInteractions: false });
+    // 유입 자동 수집은 켜되, 로그인 화면·우리 사이트 리퍼러로 유입을 덮어쓰지 않음
+    const attr = (opts.autocapture as { attribution: { excludeReferrers: RegExp[]; excludeInternalReferrers: boolean } }).attribution;
+    expect(attr.excludeInternalReferrers).toBe(true);
+    const excluded = (d: string) => attr.excludeReferrers.some((r) => r.test(d));
+    expect(["kauth.kakao.com", "accounts.kakao.com", "accounts.google.com", "nid.naver.com"].every(excluded)).toBe(true);
+    expect(["l.instagram.com", "talk.kakao.com", "search.naver.com", "nyangjipsa-api.onrender.com"].some(excluded)).toBe(false);
     expect(opts.trackingOptions).toEqual({ ipAddress: false });
   });
 
@@ -93,6 +99,21 @@ describe("SDK 분석", () => {
     expect(client.setUserId).toHaveBeenCalledWith("u-1");
     a.setUserId(null);
     expect(client.reset).toHaveBeenCalledTimes(1);
+  });
+
+  test("utm_content(게시물 구분)도 기억해 모든 이벤트에 붙음", () => {
+    const { client, calls } = fakeClient();
+    const a = createSdkAnalytics({ apiKey: "k", client });
+    captureUtm("?utm_source=instagram&utm_medium=social&utm_campaign=story_1201&utm_content=c12");
+    a.track("cost_viewed", { hospital_id: 3 });
+    expect(calls[0].props).toEqual({ hospital_id: 3, utm_source: "instagram", utm_medium: "social", utm_campaign: "story_1201", utm_content: "c12" });
+  });
+
+  test("우리 사이트 주소는 그 하위 도메인까지만 제외 (비슷한 이름은 제외 안 함)", () => {
+    const rs = attributionExcludedReferrers("nyangjipsa.vercel.app");
+    const excluded = (d: string) => rs.some((r) => r.test(d));
+    expect(excluded("nyangjipsa.vercel.app")).toBe(true);
+    expect(excluded("evilnyangjipsa.vercel.app")).toBe(false);
   });
 
   test("parseUtm: 다른 쿼리는 무시, 너무 긴 값은 버림", () => {

@@ -19,10 +19,11 @@ export const MAX_LOOKBACK_DAYS = 180;
 export const CHANNELS: Record<string, { label: string; color: string; help: string }> = {
   direct: { label: "직접 방문", color: "#14365A", help: "주소 입력·북마크 등 들어온 곳이 없음" },
   search: { label: "검색 유입", color: "#2A9FC7", help: "네이버·구글·다음 등 검색" },
-  sns: { label: "SNS·커뮤니티", color: "#8BE4FF", help: "인스타그램·카카오·유튜브·블로그·카페" },
+  sns: { label: "SNS·커뮤니티", color: "#8BE4FF", help: "인스타그램(utm_source=instagram·ig)·카카오·유튜브·블로그·카페" },
+  ai: { label: "AI 검색", color: "#5B7FA6", help: "ChatGPT·Perplexity·Gemini 등 AI 답변의 링크" },
   share: { label: "공유 링크", color: "#0E6E8C", help: "카톡으로 공유된 병원 카드 (utm_source=share)" },
   referral: { label: "다른 사이트", color: "#9AA7B4", help: "그 밖의 사이트 링크" },
-  campaign: { label: "기타 캠페인", color: "#C9D3DC", help: "utm 이 붙은 그 밖의 링크" },
+  campaign: { label: "기타 캠페인", color: "#C9D3DC", help: "utm 이 붙은 그 밖의 링크 (팀 테스트 utm 은 제외)" },
 };
 
 export const HOSPITAL_LABEL: Record<string, string> = { detail: "병원 상세 조회", call: "전화 연결", route: "길찾기" };

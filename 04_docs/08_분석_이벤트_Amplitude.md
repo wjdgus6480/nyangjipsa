@@ -25,15 +25,43 @@
 | 공유받은 지도 | `route_viewed` | 길찾기를 열었을 때 | `hospital_id` | `HospitalActions.tsx` `onRoute` | 길찾기 이용 |
 
 - 회원 이벤트(`sign_up`, `login` 등)는 `07_회원_인증_구현_기록.md` 참고 (같은 `analytics` 사용)
-- 모든 이벤트에 **`utm_source`·`utm_medium`·`utm_campaign`** 이 붙습니다 (아래)
+- 모든 이벤트에 **`utm_source`·`utm_medium`·`utm_campaign`·`utm_content`** 가 붙습니다 (아래)
 
 ## 유입 경로 (utm)
 
-- 처음 들어온 주소의 utm 3개를 탭(세션) 동안 기억해 **모든 이벤트 속성**에 붙입니다 (`attribution.ts`). SPA 라서 화면을 옮겨도 유지됩니다
+- 처음 들어온 주소의 utm 4개(`utm_content` = 게시물 구분, 2026-11-30 추가)를 탭(세션) 동안 기억해 **모든 이벤트 속성**에 붙입니다 (`attribution.ts`). SPA 라서 화면을 옮겨도 유지됩니다
 - SDK 의 attribution 자동 수집도 켜져 있어 사용자 속성(최초·최근 유입, referrer)에도 남습니다
+  - **로그인 화면(`kauth`·`accounts.kakao.com`, `accounts.google.*`, `nid.naver.com`)과 우리 사이트 리퍼러는 새 유입으로 보지 않음** (`excludeReferrers`, 2026-11-30). 그 전에는 카카오 로그인 후 돌아오면 원래 유입(예: 인스타)이 `kauth.kakao.com` 으로 덮어써졌음
 - **카카오톡 공유 카드 링크**: `/s/{code}?utm_source=share&utm_medium=referral&utm_campaign=hospital_card` (백엔드 `share.rs` `SHARE_UTM`)
   - 열면 `/map?focus=위도,경도&name=…&hospital=병원id&ref=코드&utm_source=share&utm_medium=referral&utm_campaign=hospital_card` 로 이동 → 그 병원이 선택된 지도(전화·길찾기·공유 버튼 포함)가 열림
   - Amplitude 에서 `utm_campaign = hospital_card` 로 공유 유입을 나눠 볼 수 있습니다
+
+## 인스타그램 링크 규칙 (2026-11-30)
+
+인스타 게시물 본문 링크는 눌리지 않으므로 **프로필 링크·스토리 링크 스티커·DM** 으로만 들어옵니다. 링크마다 아래 utm 을 붙여야 게시물별 성과가 Amplitude 에 잡힙니다 (붙이지 않으면 인스타 앱 브라우저가 출처를 빼서 "직접 방문"으로 섞임).
+
+| 위치 | 주소 |
+|---|---|
+| 프로필 링크 | `https://nyangjipsa.vercel.app/intro?utm_source=instagram&utm_medium=social&utm_campaign=bio` |
+| 스토리 링크 스티커 | `…/intro?utm_source=instagram&utm_medium=story&utm_campaign=story_MMDD&utm_content=c{콘텐츠 행 번호}` |
+| 릴스·카드뉴스 → 프로필 유도 | 프로필 링크를 그 게시물 기간에만 `utm_campaign=reels_MMDD`(또는 `card_MMDD`) + `utm_content=c{행 번호}` 로 바꿔 둠 |
+| DM 답장 | `utm_medium=dm` |
+
+- `utm_content=c{행 번호}` 는 GAS `5_냥집사콘텐츠` 탭의 행 번호 → `6_성과리포트` 의 "콘텐츠 행 번호"와 같은 값. 인스타 인사이트(도달·저장·공유, 수동 입력)와 Amplitude(방문·`cost_viewed`)를 게시물 단위로 맞춰 봅니다
+- 값은 영문 소문자·숫자·밑줄만 (100자 이하, 한글·이메일 금지)
+- 팀 테스트는 `utm_source=test_…` 로 열기 → 성장 분석 유입 채널에서 빠짐
+- 인스타가 프로필 링크에 자동으로 붙이는 `utm_source=ig` 도 SNS 로 분류합니다
+
+### 성장 분석 유입 채널 분류 (`admin_growth.rs` `channel_of`)
+
+| 채널 | utm_source | 들어온 사이트 (utm 없을 때) |
+|---|---|---|
+| SNS·커뮤니티 | instagram, ig, insta, facebook, fb, kakao, youtube, blog, cafe … | instagram.com, facebook.com, kakao.com(로그인 제외), 블로그·카페 |
+| AI 검색 | chatgpt(.com), perplexity, gemini, claude(.ai), copilot, wrtn | chatgpt.com, perplexity.ai, gemini.google.com, claude.ai … |
+| 검색 유입 | naver, google, daum, bing … | naver.com, google.*, daum.net … |
+| 공유 링크 | share | |
+| 직접 방문 | – | 없음, **로그인 화면, 우리 사이트** (원래 유입을 알 수 없음) |
+| (제외) | test·qa·internal·claude_ 로 시작 | |
 
 ## 개인정보
 

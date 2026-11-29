@@ -6,7 +6,7 @@
 // - 로그아웃하면 user_id 를 지우고 device_id 를 새로 만듦 (공용 PC 에서 다른 사람 기록과 섞이지 않게)
 // - 개인정보는 보내지 않음: 상담 문장·이름·연락처·주소·정확한 위치(위도·경도) 등은 속성에서 제거
 //   SDK 자동 페이지뷰는 끔 (지도 주소 ?focus=위도,경도&name=… 가 그대로 전송되지 않게)
-// - 모든 이벤트에 유입 경로 utm_source / utm_medium / utm_campaign 을 붙임 (attribution.ts)
+// - 모든 이벤트에 유입 경로 utm_source / utm_medium / utm_campaign / utm_content 를 붙임 (attribution.ts)
 //
 // 이벤트 이름은 팀 분석 계획(소문자_밑줄)을 그대로 씁니다. 새 이벤트는 AnalyticsEvent 에 먼저 추가하세요.
 // SDK 는 첫 로딩을 줄이려고 import() 로 따로 받습니다 (타입만 미리 가져옴)
@@ -52,6 +52,15 @@ const newId = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+
+/** 로그인 화면 리퍼러 (돌아올 때 유입으로 세지 않음) */
+const LOGIN_REFERRERS = [/^(accounts|kauth)\.kakao\.com$/, /^accounts\.google\.[a-z.]+$/, /^nid\.naver\.com$/];
+
+/** 유입 자동 수집에서 뺄 리퍼러: 로그인 화면 + 지금 사이트 주소 (SDK 기본값을 대신하므로 우리 주소도 넣음) */
+export function attributionExcludedReferrers(host: string = typeof location !== "undefined" ? location.hostname : ""): RegExp[] {
+  const own = host ? [new RegExp(`(^|\\.)${host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`)] : [];
+  return [...LOGIN_REFERRERS, ...own];
+}
 
 /** 개인정보로 보이는 속성 제거 (키 이름, '@' 가 든 문자열, 긴 문자열) */
 export function sanitize(props: EventProps = {}): EventProps {
@@ -112,7 +121,9 @@ export function createSdkAnalytics({
       serverUrl: serverUrl || undefined,
       // 자동 수집: 세션·유입(utm·referrer, 사용자 속성)만. 페이지뷰·클릭·폼 자동 수집은 끔 (주소·입력값 보호)
       autocapture: {
-        attribution: true,
+        // 로그인(카카오·구글·네이버)에서 돌아오거나 우리 사이트 안에서 옮길 때는 새 유입으로 보지 않음
+        // (안 그러면 인스타 등 원래 유입이 kauth.kakao.com 같은 로그인 화면으로 덮어써짐)
+        attribution: { excludeReferrers: attributionExcludedReferrers(), excludeInternalReferrers: true },
         pageViews: false,
         sessions: true,
         formInteractions: false,

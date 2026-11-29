@@ -1,8 +1,9 @@
-// 유입 경로(utm) 기억: 처음 들어온 주소의 utm_source / utm_medium / utm_campaign 을
+// 유입 경로(utm) 기억: 처음 들어온 주소의 utm_source / utm_medium / utm_campaign / utm_content 를
 // 이 탭(세션) 동안 기억해 두고 모든 분석 이벤트 속성에 붙입니다.
+// utm_content = 게시물 구분 (인스타 링크 규칙: 04_docs/08_분석_이벤트_Amplitude.md "인스타그램 링크 규칙")
 // (SPA 라서 페이지를 옮기면 주소의 utm 이 사라지기 때문)
 
-export const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign"] as const;
+export const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content"] as const;
 export type UtmKey = (typeof UTM_KEYS)[number];
 export type Utm = Partial<Record<UtmKey, string>>;
 
