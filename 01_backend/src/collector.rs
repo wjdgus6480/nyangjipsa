@@ -55,14 +55,22 @@ pub async fn sync_hospitals_from_businesses(pool: &PgPool) -> anyhow::Result<Der
         // 위치는 animal_businesses 에서 이미 WGS84 로 변환된 값을 그대로 복사.
         // 한반도 범위를 벗어난 좌표는 저장하지 않습니다.
         let res = sqlx::query(
-            "INSERT INTO hospitals (external_id, name, address, phone, business_status, sido, sigungu, location)
-             SELECT b.mng_no, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, b.location
+            "INSERT INTO hospitals (external_id, name, address, phone, phone_source, business_status, sido, sigungu, location)
+             SELECT b.mng_no, $2::text, $3::text, $4::text,
+                    CASE WHEN btrim(coalesce($4::text, '')) <> '' THEN 'public' END,
+                    $5::text, $6::text, $7::text, b.location
              FROM animal_businesses b
              WHERE b.business_type = 'hospital' AND b.mng_no = $1
                AND ST_X(b.location::geometry) BETWEEN 124 AND 132
                AND ST_Y(b.location::geometry) BETWEEN 33 AND 39
              ON CONFLICT (external_id) DO UPDATE SET
-                 name = EXCLUDED.name, address = EXCLUDED.address, phone = EXCLUDED.phone,
+                 name = EXCLUDED.name, address = EXCLUDED.address,
+                 -- 공공데이터에 번호가 있으면 그 번호, 없으면 카카오로 채운 번호를 지우지 않음 (phone.rs)
+                 phone = CASE WHEN EXCLUDED.phone_source = 'public' THEN EXCLUDED.phone
+                              WHEN hospitals.phone_source = 'kakao' THEN hospitals.phone
+                              ELSE EXCLUDED.phone END,
+                 phone_source = CASE WHEN EXCLUDED.phone_source = 'public' THEN 'public'
+                                     WHEN hospitals.phone_source = 'kakao' THEN 'kakao' END,
                  business_status = EXCLUDED.business_status, sido = EXCLUDED.sido,
                  sigungu = EXCLUDED.sigungu, location = EXCLUDED.location, updated_at = now()",
         )

@@ -43,6 +43,26 @@ struct AddressDoc {
     y: String,
 }
 
+/// 카카오 키워드 장소 검색 결과 한 건 (전화번호 채우기용, `phone.rs`)
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PlaceDoc {
+    #[serde(default)]
+    pub place_name: String,
+    #[serde(default)]
+    pub phone: String,
+    #[serde(default)]
+    pub category_name: String,
+    /// 검색 중심에서의 거리(m, 문자열)
+    #[serde(default)]
+    pub distance: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct PlaceResponse {
+    #[serde(default)]
+    documents: Vec<PlaceDoc>,
+}
+
 impl Geocoder {
     pub fn new(api_key: impl Into<String>) -> reqwest::Result<Self> {
         Self::with_base_url(api_key, DEFAULT_BASE_URL)
@@ -58,6 +78,34 @@ impl Geocoder {
             api_key: api_key.into(),
             base_url: base_url.into().trim_end_matches('/').to_owned(),
         })
+    }
+
+    /// 좌표 근처에서 이름으로 장소 검색 (가까운 순 최대 5곳). 보내는 값은 병원 이름과 좌표(공공데이터)뿐
+    pub async fn keyword_near(
+        &self,
+        query: &str,
+        lon: f64,
+        lat: f64,
+        radius_m: u32,
+    ) -> Result<Vec<PlaceDoc>, GeocodeError> {
+        let res = self
+            .client
+            .get(format!("{}/v2/local/search/keyword.json", self.base_url))
+            .header("Authorization", format!("KakaoAK {}", self.api_key))
+            .query(&[
+                ("query", query.to_string()),
+                ("x", lon.to_string()),
+                ("y", lat.to_string()),
+                ("radius", radius_m.to_string()),
+                ("sort", "distance".to_string()),
+                ("size", "5".to_string()),
+            ])
+            .send()
+            .await?;
+        if !res.status().is_success() {
+            return Err(GeocodeError::Status(res.status().as_u16()));
+        }
+        Ok(res.json::<PlaceResponse>().await?.documents)
     }
 
     /// 주소 → (경도, 위도). 결과가 없거나 한국 범위를 벗어나면 None
