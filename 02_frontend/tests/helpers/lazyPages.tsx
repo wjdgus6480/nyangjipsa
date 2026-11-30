@@ -14,8 +14,12 @@ export async function warmLazyPages(paths: string[]) {
         <App />
       </MemoryRouter>,
     );
-    // 모듈을 받고 React 가 다시 그릴 때까지 잠깐 기다림
-    for (let i = 0; i < 5; i++) await act(() => new Promise((r) => setTimeout(r, 10)));
+    // 모듈을 받고 React 가 다시 그릴 때까지 기다림: 앱의 "불러오는 중…" 표시(Suspense)가 사라지면 끝 (최대 5초)
+    const loading = () => [...document.querySelectorAll('p[role="status"]')].some((p) => p.textContent === "불러오는 중…");
+    for (let i = 0; i < 250; i++) {
+      await act(() => new Promise((r) => setTimeout(r, 20)));
+      if (i >= 2 && !loading()) break;
+    }
     cleanup();
   }
   vi.unstubAllGlobals();

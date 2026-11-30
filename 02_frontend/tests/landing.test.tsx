@@ -1,10 +1,14 @@
 // 랜딩 페이지(/intro) v2: 메뉴 없음, 고민 중심 이야기 순서, 두 갈래 행동(병원 찾기·예상 진료비), 실제 숫자·미리보기, 분석 이벤트
-import { describe, expect, test, vi } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { App } from "../src/app/App";
 import { analytics } from "../src/services/analytics/analytics";
 import { mockFetch } from "./helpers/fetch";
+import { warmLazyPages } from "./helpers/lazyPages";
+
+// 랜딩은 따로 받는(lazy) 화면이라 먼저 한 번 받아 둠
+beforeAll(() => warmLazyPages(["/intro"]));
 
 const STATS = { hospitals: 5573, cat_friendly: 86, open_24h: 412, regions: 17, fee_items: 20, data_updated_at: "2026-11-25T10:00:00+09:00" };
 const hospital = (id: number, name: string, extra = {}) => ({
