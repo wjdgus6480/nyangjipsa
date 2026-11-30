@@ -1,12 +1,11 @@
 // 라우팅. 새 화면(회원가입·로그인·마이페이지·관리자)은 여기에 경로를 추가합니다.
 // 첫 로딩을 줄이려고 무거운 화면(지도·챗봇·관리자)은 그 화면에 들어갈 때 따로 받습니다 (React.lazy).
-// 첫 화면으로 자주 열리는 홈·랜딩·로그인은 바로 보이도록 기본 파일에 두고,
+// 첫 화면으로 자주 열리는 홈·로그인은 바로 보이도록 기본 파일에 두고, 랜딩(/intro)과
 // 가끔 여는 회원 화면(가입·메일 인증·비밀번호 찾기·내 정보·탈퇴)은 들어갈 때 따로 받습니다.
 import { lazy, Suspense, type ReactNode } from "react";
 import { Route, Routes } from "react-router";
 import { ROUTES } from "../services/config/site";
 import { HomePage } from "../features/home/HomePage";
-import { LandingPage } from "../features/landing/LandingPage";
 
 import { AuthProvider } from "../features/auth/AuthProvider";
 import { LoginPage } from "../features/auth/LoginPage";
@@ -21,6 +20,8 @@ const SocialDonePage = lazy(() => import("../features/auth/SocialPages").then((m
 const MyPage = lazy(() => import("../features/auth/AccountPages").then((m) => ({ default: m.MyPage })));
 const WithdrawPage = lazy(() => import("../features/auth/AccountPages").then((m) => ({ default: m.WithdrawPage })));
 
+// 랜딩(/intro)은 광고·공유로 처음 오는 사람용이라 홈 첫 로딩에서 빼고, 들어갈 때 받습니다
+const LandingPage = lazy(() => import("../features/landing/LandingPage").then((m) => ({ default: m.LandingPage })));
 const MapPage = lazy(() => import("../features/map/MapPage").then((m) => ({ default: m.MapPage })));
 const QnaPage = lazy(() => import("../features/qna/QnaPage").then((m) => ({ default: m.QnaPage })));
 const ChatPage = lazy(() => import("../features/chatbot/ChatPage").then((m) => ({ default: m.ChatPage })));
@@ -51,7 +52,7 @@ export function App() {
       <Routes>
         <Route path={ROUTES.home} element={<HomePage />} />
         {/* 랜딩: 처음 온 사람(광고·공유 유입)용. 홈과 달리 메뉴 없이 이야기 순서 + 행동 하나 */}
-        <Route path={ROUTES.landing} element={<LandingPage />} />
+        <Route path={ROUTES.landing} element={page(<LandingPage />)} />
         <Route path={ROUTES.map} element={page(<MapPage />)} />
         <Route path={ROUTES.chat} element={page(<ChatPage />)} />
         <Route path={ROUTES.qna} element={page(<QnaPage />)} />

@@ -213,7 +213,7 @@ export function CatFriendly({ stats }: { stats: ServiceStats | null }) {
               <text><textPath href="#seal-ring-path" textLength="512" lengthAdjust="spacing">{CAT_FRIENDLY.why.ring}</textPath></text>
             </svg>
             <span className="seal__disc">
-              <img src={asset("assets/cat-friendly-clinic-mark.png")} alt="" width={300} height={201} loading="lazy" />
+              <img src={asset("assets/cat-friendly-clinic-mark.webp")} alt="" width={300} height={201} loading="lazy" />
             </span>
           </div>
           <div className="seal__body">

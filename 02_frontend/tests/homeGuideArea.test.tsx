@@ -51,7 +51,7 @@ describe("홈 안내 영역", () => {
     mockFetch((url) => (String(url).includes("/api/stats") ? { status: 200, json: STATS } : { status: 401, json: { error: "unauthorized" } }));
     renderHome();
     expect(screen.getByRole("link", { name: "우리 동네 노란 고양이 찾기" })).toHaveAttribute("href", "/map");
-    expect(document.querySelector(".seal__disc img")).toHaveAttribute("src", expect.stringContaining("cat-friendly-clinic-mark.png"));
+    expect(document.querySelector(".seal__disc img")).toHaveAttribute("src", expect.stringContaining("cat-friendly-clinic-mark.webp"));
     await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: /전국 동물병원의 단 1\.6%/ })).toBeInTheDocument());
     expect(screen.getByText(/전국 86곳/)).toBeInTheDocument();
   });
