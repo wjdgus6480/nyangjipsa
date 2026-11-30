@@ -34,6 +34,7 @@ pub mod gas;
 pub mod geocode;
 pub mod health;
 pub mod ingest;
+pub mod phone;
 pub mod public_data;
 pub mod region;
 pub mod routes;

@@ -17,11 +17,14 @@ use crate::{
     fees,
     geocode::{self, GeocodeStats, Geocoder},
     ingest::{self, Summary},
+    phone::{self, PhoneStats},
     public_data::PublicDataClient,
 };
 
 /// 동기화 1회에 주소→좌표 변환할 최대 병원 수 (카카오 무료 한도 보호)
 pub const GEOCODE_PER_SYNC: i64 = 500;
+/// 동기화 한 번에 전화번호를 찾아볼 최대 병원 수 (카카오 무료 한도 보호)
+const PHONES_PER_SYNC: i64 = 300;
 
 /// 실패 시 다음 시도까지 최대 대기 시간
 const RETRY_AFTER: Duration = Duration::from_secs(3600);
@@ -64,6 +67,8 @@ pub struct Report {
     pub new_fees: Option<u64>,
     /// 좌표 없는 병원 주소→좌표 변환 결과 (카카오 키가 있을 때)
     pub geocoded: Option<GeocodeStats>,
+    /// 번호 없는 병원 전화번호 채우기 결과 (카카오 키가 있을 때)
+    pub phones: Option<PhoneStats>,
 }
 
 impl Report {
@@ -91,6 +96,15 @@ impl Report {
                 g.tried,
                 g.filled,
                 g.failed
+            );
+        }
+        if let Some(p) = &self.phones {
+            tracing::info!(
+                "번호 없는 병원 전화번호: 시도 {} / 채움 {} / 못 찾음 {} / 요청 실패 {}",
+                p.tried,
+                p.filled,
+                p.not_found,
+                p.failed
             );
         }
         if let Some(h) = &self.hospitals {
@@ -163,6 +177,18 @@ pub async fn collect_and_derive_with(
             Err(e) => report
                 .failed
                 .push((BusinessType::Hospital, format!("병원 파생 실패: {e:#}"))),
+        }
+        // 신규 병원 중 번호가 없는 곳의 전화번호를 카카오 장소 검색으로 (확실한 곳만)
+        if report.hospitals.is_some()
+            && let Some(g) = geocoder
+        {
+            match phone::fill_missing_hospital_phones(pool, g, PHONES_PER_SYNC).await {
+                Ok(s) => report.phones = Some(s),
+                Err(e) => report.failed.push((
+                    BusinessType::Hospital,
+                    format!("전화번호 채우기 실패: {e:#}"),
+                )),
+            }
         }
         if report.hospitals.is_some() {
             match fees::fill_missing_dummy_fees(pool).await {
