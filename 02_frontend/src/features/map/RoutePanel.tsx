@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getRoute } from "../../services/api/endpoints";
 import { ApiError, isAbortError } from "../../services/api/client";
 import type { LatLon } from "../chatbot/chatCore";
-import type { RouteOption, RouteResponse } from "../../types/api";
+import type { RouteOption, RouteResponse, RouteChatContext } from "../../types/api";
 import type { ActionHospital } from "../hospital/HospitalActions";
 import { routeUrl } from "../hospital/hospitalLinks";
 import { RouteEndpoints } from "./RouteEndpoints";
@@ -20,6 +20,8 @@ import {
   timeline,
   type Endpoint,
   type RouteLine,
+  totalSeconds,
+  stepText,
 } from "./routeCore";
 
 type Mode = "walk" | "transit";
@@ -31,6 +33,8 @@ export interface RouteEnds {
 }
 
 interface Props {
+  /** 챗봇에 넘길 길찾기 요약이 바뀔 때 (패널을 닫으면 null) */
+  onChatContext?(ctx: RouteChatContext | null): void;
   hospital: ActionHospital;
   myLocation: LatLon | null;
   /** 내 위치 권한 요청 (성공하면 true) */
@@ -57,7 +61,7 @@ const TAG_CLASS: Record<string, string> = { "가장 빠름": "fast", "환승 없
 
 const coordKey = (p: LatLon) => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
 
-export function RoutePanel({ hospital, myLocation, onLocate, onDraw, onFocusPoint, onClose }: Props) {
+export function RoutePanel({ hospital, myLocation, onLocate, onDraw, onFocusPoint, onClose, onChatContext }: Props) {
   const [mode, setMode] = useState<Mode>("walk");
   const [from, setFrom] = useState<Endpoint>({ kind: "me" });
   const [to, setTo] = useState<Endpoint>({ kind: "hospital" });
@@ -132,6 +136,29 @@ export function RoutePanel({ hospital, myLocation, onLocate, onDraw, onFocusPoin
 
   // 고른 경로를 지도에 그림 (실제 도보 길을 받았으면 그것으로) + 출발·도착 표시
   const route = state.kind === "done" ? (detailed[detailKey] ?? state.data.routes[picked]) : undefined;
+
+  // 챗봇에 넘길 요약: 수단·시간·거리·환승·요금·검색된 경로 종류 (좌표는 절대 넣지 않음).
+  // 위치 사용을 허용한 사용자(myLocation 있음)만 출발·도착 이름, 단계 안내(정류장·노선), 다른 후보까지 넣음
+  const optionKinds = state.kind === "done" ? state.data.routes.map((r) => r.kind).join(",") : "";
+  const sel = route ? { kind: route.kind, minutes: Math.round(totalSeconds(route) / 60), distance_m: Math.round(route.distance_m), transfers: route.transfers, fare: route.fare } : null;
+  const detail =
+    myLocation && route && state.kind === "done"
+      ? {
+          from: endpointLabel(from, hospital.name),
+          to: endpointLabel(to, hospital.name),
+          steps: route.steps.map(stepText),
+          alternatives: state.data.routes.map((r, i) => {
+            const lines = r.steps.filter((s) => s.vehicles?.length).map((s) => s.vehicles!.join("/"));
+            return [(r.labels ?? []).join("/") || `후보 ${i + 1}`, summary(r), ...(lines.length ? [lines.join(" → ")] : [])].join(" · ");
+          }),
+        }
+      : null;
+  const ctxKey = JSON.stringify([mode, sel, optionKinds, detail]);
+  useEffect(() => {
+    const [m, s, o, d] = JSON.parse(ctxKey) as [Mode, RouteChatContext["selected"], string, Partial<RouteChatContext> | null];
+    onChatContext?.({ mode: m as RouteChatContext["mode"], selected: s, options: o ? o.split(",") : [], ...(d ?? {}) });
+  }, [ctxKey, onChatContext]);
+  useEffect(() => () => onChatContext?.(null), [onChatContext]);
   useEffect(() => {
     if (route && fLat != null && fLon != null && tLat != null && tLon != null)
       onDraw(routeLines(route), { from: { lat: fLat, lon: fLon }, to: { lat: tLat, lon: tLon } });

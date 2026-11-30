@@ -19,7 +19,7 @@ import "../../styles/region-layer.css";
 import { NAVER_MAP_CLIENT_ID } from "../../services/config/env";
 import { ROUTES, SITE, parseMapFocus } from "../../services/config/site";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
-import type { NearbyPlace } from "../../types/api";
+import type { NearbyPlace, RouteChatContext } from "../../types/api";
 import { Chatbot } from "../chatbot/Chatbot";
 import type { MapBridge } from "../chatbot/mapBridge";
 import { PLACE_TYPES } from "../hospital/fees";
@@ -272,10 +272,22 @@ export function MapPage() {
   }, [focusKey]);
 
   // 챗봇 ↔ 지도 연결 지점 (지도가 아직 없으면 getCenter 는 null → 챗봇이 위치를 물어봄)
+  // getRoute: 열어 둔 길찾기 요약 → 챗봇이 길 질문을 받으면 화면의 경로를 알고 답함
+  const routeChatRef = useRef<RouteChatContext | null>(null);
+  const hereRef = useRef<string | null>(region.here);
+  useEffect(() => {
+    hereRef.current = region.here;
+  }, [region.here]);
+  const setRouteChat = useCallback((c: RouteChatContext | null) => {
+    routeChatRef.current = c;
+  }, []);
   const bridge = useMemo<MapBridge>(
     () => ({
       getCenter: () => hmRef.current?.getCenter() ?? null,
       focus: (card, opts) => hmRef.current?.focus(card, opts),
+      getRoute: () => routeChatRef.current,
+      // 지금 지도 화면의 지역 이름 (서버의 "지금 여기 어디야?" 답변에만 쓰고 Gemini 에는 보내지 않음)
+      getArea: () => hereRef.current,
     }),
     [],
   );
@@ -387,6 +399,7 @@ export function MapPage() {
               onDraw={drawRoute}
               onFocusPoint={focusPoint}
               onClose={() => setRouteFor(null)}
+              onChatContext={setRouteChat}
             />
           )}
           <PlaceList

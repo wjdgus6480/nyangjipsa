@@ -19,7 +19,8 @@ use crate::{
     cats,
     chat::{
         ChatContext, ChatPlace, ChatRequest, ChatResponse, DISCLAIMER, MAX_MESSAGE_CHARS,
-        build_price_comparison, ensure_compare_fee,
+        WhereBasis, build_price_comparison, ensure_compare_fee, is_where_question,
+        region_of_address, where_reply,
     },
     coordinate::Coordinate,
     error::AppError,
@@ -172,6 +173,47 @@ pub async fn chat(
 
     if !service.allow_client(&ip) {
         return Err(AppError::TooManyRequests);
+    }
+
+    // "지금 여기 어디야?" 는 서버가 직접 답함 (Gemini 호출 없음 → 위치 이름이 외부로 나가지 않음).
+    // 좌표가 내 위치(허용함)면 가장 가까운 병원 주소(DB)로 시·구·동을, 지도 중심이면
+    // 지도 지역 이름과 함께 "실제 위치와 다를 수 있으니 위치 사용을 허용해 달라"고 안내
+    if is_where_question(message) {
+        let basis = match location {
+            // 좌표는 없어도 지도 지역 이름이 있으면 지도 기준으로 안내
+            None if req.area.is_some() => WhereBasis::MapCenter,
+            None => WhereBasis::Unknown,
+            Some(_) if req.location_is_map_center() => WhereBasis::MapCenter,
+            Some(_) => WhereBasis::MyLocation,
+        };
+        let nearby = match location {
+            Some(center) => find_nearby(&state.pool, center, 5_000.0, 1, false)
+                .await
+                .ok()
+                .and_then(|v| v.into_iter().next())
+                .and_then(|h| h.address)
+                .and_then(|a| region_of_address(&a)),
+            None => None,
+        };
+        let reply = where_reply(basis, req.area.as_deref(), nearby.as_deref());
+        // 내 위치를 아직 허용하지 않았으면 "내 위치 사용" 버튼을 함께 보여 줌
+        let known = basis == WhereBasis::MyLocation;
+        return Ok(Json(ChatResponse {
+            mode: reply.mode,
+            answer: reply.answer,
+            keywords: reply.keywords,
+            question: Some(reply.question).filter(|q| !q.is_empty()),
+            choices: reply.choices,
+            hospitals: None,
+            places: None,
+            price_comparison: None,
+            needs_location: !known,
+            fallback: false,
+            question_type: health::QuestionType::Care.as_str(),
+            emergency: false,
+            sources: Vec::new(),
+            disclaimer: DISCLAIMER,
+        }));
     }
 
     // 질문 분류·응급 판단·검색 태그는 서버 규칙으로 (Gemini 호출 없음). 짧은 후속 답("어제부터요")도

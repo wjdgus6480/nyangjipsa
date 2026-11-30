@@ -141,6 +141,29 @@ export interface ChatRequest {
   choice_keyword?: string;
   /** 답변 기준으로 쓸 내 고양이 (user_cats.id). 서버가 본인 고양이일 때만 사용 */
   cat_id?: string;
+  /** 지도에서 지금 열어 둔 길찾기 요약 (좌표 없음. 위치 허용 시에만 장소·정류장 이름 포함) */
+  route?: RouteChatContext;
+  /** 위치 사용을 허용한 사용자가 보고 있는 지도 지역 이름 (좌표 아님). Gemini 에는 보내지 않고 "지금 여기 어디야?" 서버 답변에만 씀 */
+  area?: string;
+  /** lat/lon 이 무엇인지: 내 위치(위치 사용 허용) / 지도 화면 중심 */
+  location_basis?: "my_location" | "map_center";
+}
+
+/** 챗봇에 보내는 길찾기 요약. 좌표는 넣지 않음. from·to·steps·alternatives 는 위치 사용을 허용했을 때만 */
+export interface RouteChatContext {
+  mode: "walk" | "transit";
+  /** 지금 고른 경로 (조회 중·경로 없음이면 null) */
+  selected: { kind: string; minutes: number; distance_m: number; transfers?: number; fare?: number } | null;
+  /** 검색된 경로들의 종류 (WALK | BUS | SUBWAY | BUS_AND_SUBWAY) */
+  options: string[];
+  /** 출발지 이름 ("내 위치" 또는 검색한 장소) */
+  from?: string;
+  /** 도착지 이름 (병원 또는 검색한 장소) */
+  to?: string;
+  /** 지금 경로의 단계 안내 (노선·정류장·걷기) */
+  steps?: string[];
+  /** 다른 경로 후보 한 줄 요약 */
+  alternatives?: string[];
 }
 
 export interface ChatKeyword {

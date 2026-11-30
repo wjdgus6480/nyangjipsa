@@ -709,6 +709,8 @@ async fn unrelated_question_gets_no_references_and_cache_is_logged(pool: PgPool)
             .contains("1) [실제 임상 사례]")
     );
 
+    // 첫 기록이 쌓인 뒤 두 번째 질문 (기록은 비동기로 쓰여 순서가 뒤바뀔 수 있음)
+    api_logs(&pool, 1).await;
     // 같은 질문은 캐시 (Gemini 재호출 없음)
     let (_, j2) = post_chat(&router, msg).await;
     assert_eq!(j2["answer"], j["answer"]);
@@ -735,4 +737,48 @@ async fn emergency_fallback_when_gemini_fails(pool: PgPool) {
     assert!(j.get("sources").is_none());
     let logs = api_logs(&pool, 1).await;
     assert_eq!(logs[0].0, "error");
+}
+
+#[sqlx::test]
+async fn where_am_i_is_answered_by_server_without_gemini(pool: PgPool) {
+    let (url, mock) = start_mock(200, &llm_json(false)).await;
+    let router = chat_app(pool.clone(), &url, 10, 10);
+    // 지도 중심 기준 → 지도 지역 이름 + 실제 위치와 다를 수 있다는 안내 + 위치 허용 버튼, Gemini 호출 없음
+    let (status, j) = post_chat(
+        &router,
+        json!({ "message": "지금 여기가 어디야?", "lat": 35.14, "lon": 129.06,
+                "location_basis": "map_center", "area": "부산광역시 부산진구 범천동" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let a = j["answer"].as_str().unwrap();
+    assert!(a.contains("지도 화면은 부산광역시 부산진구 범천동 주변"));
+    assert!(a.contains("실제로 계신 곳과 다를 수 있어요"));
+    assert_eq!(j["needs_location"], true);
+    // 좌표 없이 지도 지역 이름만 있어도 지도 기준 안내
+    let (_, j3) = post_chat(
+        &router,
+        json!({ "message": "여기 어느 동네야", "area": "부산광역시 동구 범일동" }),
+    )
+    .await;
+    assert!(
+        j3["answer"]
+            .as_str()
+            .unwrap()
+            .contains("지도 화면은 부산광역시 동구 범일동 주변")
+    );
+    assert_eq!(j3["needs_location"], true);
+    // 위치를 모르면 위치 사용을 안내
+    let (_, j2) = post_chat(&router, json!({ "message": "여기 무슨 동이에요" })).await;
+    assert!(j2["answer"].as_str().unwrap().contains("내 위치 사용"));
+    assert_eq!(j2["needs_location"], true);
+    assert_eq!(mock.calls.load(Ordering::SeqCst), 0);
+    // 다른 질문의 지역 이름은 Gemini 로 보내지 않음
+    let _ = post_chat(
+        &router,
+        json!({ "message": "고양이가 밥을 안 먹어요", "area": "부산광역시 부산진구 범천동" }),
+    )
+    .await;
+    assert_eq!(mock.calls.load(Ordering::SeqCst), 1);
+    assert!(!mock.last_body.lock().unwrap().contains("범천동"));
 }
