@@ -118,6 +118,56 @@ describe("응급 호출", () => {
     expect(screen.getByRole("button", { name: "다시 시도" })).toBeInTheDocument();
   });
 
+  test("모바일: 메뉴 안의 버튼을 눌러 메뉴가 닫혀도 안내 창은 메뉴 밖에 그려져 한 번에 보임", async () => {
+    stubLocation(ME);
+    mockFetch((url) => (url.pathname === "/api/hospitals/emergency" ? { json: { count: 1, radius_m: 10000, notice: NOTICE, hospitals: [H1] } } : { status: 401, json: {} }));
+    render(
+      <MemoryRouter>
+        <App />
+      </MemoryRouter>,
+    );
+    const nav = screen.getByRole("navigation", { name: "주요 메뉴" });
+    fireEvent.click(within(nav).getByRole("button", { name: /응급 호출/ }));
+    const dialog = await screen.findByRole("dialog", { name: "가까운 응급 동물병원" });
+    expect(nav.contains(dialog)).toBe(false);
+    expect(await within(dialog).findByText("가장 가까운 병원")).toBeInTheDocument();
+  });
+
+  test("위치 허용 직후 첫 측정이 시간 초과여도 저정밀로 자동 재시도해 한 번에 찾음, 거부면 재시도 없이 안내", async () => {
+    mockFetch((url) => (url.pathname === "/api/hospitals/emergency" ? { json: { count: 1, radius_m: 10000, notice: NOTICE, hospitals: [H1] } } : { status: 404, json: {} }));
+    let n = 0;
+    const timeoutThenOk = vi.fn((ok: PositionCallback, fail?: PositionErrorCallback, opts?: PositionOptions) => {
+      n++;
+      if (n === 1) {
+        expect(opts?.enableHighAccuracy).toBe(true);
+        return fail?.({ code: 3 } as GeolocationPositionError);
+      }
+      expect(opts?.enableHighAccuracy).toBe(false);
+      ok({ coords: { latitude: ME.lat, longitude: ME.lon } } as GeolocationPosition);
+    });
+    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition: timeoutThenOk } });
+    const { unmount } = render(
+      <MemoryRouter>
+        <EmergencyCall />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /응급 호출/ }));
+    expect(await screen.findByText("가장 가까운 병원")).toBeInTheDocument();
+    expect(timeoutThenOk).toHaveBeenCalledTimes(2);
+    unmount();
+
+    const denied = vi.fn((_ok: PositionCallback, fail?: PositionErrorCallback) => fail?.({ code: 1 } as GeolocationPositionError));
+    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition: denied } });
+    render(
+      <MemoryRouter>
+        <EmergencyCall />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /응급 호출/ }));
+    expect(await screen.findByText(/위치 권한이 필요해요/)).toBeInTheDocument();
+    expect(denied).toHaveBeenCalledTimes(1);
+  });
+
   test("지도 화면: 응급 호출에서 오면 길찾기 패널이 바로 열리고 내 위치에서 병원까지 경로를 요청", async () => {
     installFakeNaver();
     const { calls } = mockFetch((url) => {

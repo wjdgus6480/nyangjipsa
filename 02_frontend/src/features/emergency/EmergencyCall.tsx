@@ -4,13 +4,16 @@
 // - 길찾기 보기: 지도 화면으로 가서 바로 길찾기 패널을 열고 경로를 그림.
 //   내 위치는 주소(URL)에 넣지 않고 화면 이동 상태(history state)로만 넘깁니다.
 // - 분석: 전화·길찾기 버튼은 hospital_clicked(call|route) — 병원 id 만 보냄
+// - 모바일: 버튼이 햄버거 메뉴 안에 있고 누르면 메뉴가 닫히므로, 안내 창은 메뉴 밖(.site 바로 아래)에 그립니다.
+//   (메뉴 안에 두면 메뉴와 함께 숨겨져, 위치 허용 뒤 한 번 더 눌러야 보였음)
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { getEmergencyHospitals } from "../../services/api/endpoints";
 import { analytics } from "../../services/analytics/analytics";
 import { mapFocusUrl } from "../../services/config/site";
 import type { HospitalOut } from "../../types/api";
-import { requestMyLocation } from "../chatbot/geolocation";
+import { requestLocationOnce } from "../chatbot/geolocation";
 import type { LatLon } from "../chatbot/chatCore";
 import { fmtDist } from "../hospital/fees";
 import { telHref } from "../hospital/hospitalLinks";
@@ -29,7 +32,7 @@ export interface EmergencyRouteState {
 type Step =
   | { kind: "locating" }
   | { kind: "searching" }
-  | { kind: "no-location" }
+  | { kind: "no-location"; reason: "denied" | "unavailable" }
   | { kind: "error" }
   | { kind: "done"; from: LatLon; hospitals: HospitalOut[]; notice: string };
 
@@ -39,14 +42,18 @@ const badges = (h: HospitalOut) => [...(h.open_24h ? ["24시"] : []), ...(/(응�
 export function EmergencyCall({ onOpen }: { onOpen?(): void }) {
   const [step, setStep] = useState<Step | null>(null);
   const runId = useRef(0);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  /** 안내 창을 붙일 곳 (누를 때 정함: 메뉴 밖의 .site) */
+  const [host, setHost] = useState<Element | null>(null);
   const navigate = useNavigate();
 
   const search = async () => {
     const id = ++runId.current;
     setStep({ kind: "locating" });
-    const from = await requestMyLocation({ enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+    const loc = await requestLocationOnce();
     if (id !== runId.current) return;
-    if (!from) return setStep({ kind: "no-location" });
+    if (!loc.ok) return setStep({ kind: "no-location", reason: loc.reason });
+    const from = loc.pos;
     setStep({ kind: "searching" });
     try {
       let r = await getEmergencyHospitals({ lat: from.lat, lon: from.lon, radius: FIRST_RADIUS, limit: LIMIT });
@@ -59,6 +66,7 @@ export function EmergencyCall({ onOpen }: { onOpen?(): void }) {
   };
 
   const open = () => {
+    setHost(btnRef.current?.closest(".site") ?? document.body);
     onOpen?.();
     void search();
   };
@@ -78,10 +86,15 @@ export function EmergencyCall({ onOpen }: { onOpen?(): void }) {
 
   return (
     <>
-      <button type="button" className="nav__emergency" onClick={open} aria-haspopup="dialog">
+      <button ref={btnRef} type="button" className="nav__emergency" onClick={open} aria-haspopup="dialog">
         <span aria-hidden="true">🚨</span> 응급 호출
       </button>
-      {step && <EmergencyDialog step={step} onClose={close} onRetry={() => void search()} onRoute={goRoute} />}
+      {step &&
+        host &&
+        createPortal(
+          <EmergencyDialog step={step} onClose={close} onRetry={() => void search()} onRoute={goRoute} />,
+          host,
+        )}
     </>
   );
 }
@@ -114,7 +127,11 @@ function EmergencyBody({ step, onRetry, onRoute }: { step: Step; onRetry(): void
   if (step.kind === "no-location")
     return (
       <div className="emergency__status" role="alert">
-        <p>가까운 병원을 찾으려면 위치 권한이 필요해요. 브라우저에서 위치를 허용한 뒤 다시 시도해 주세요.</p>
+        <p>
+          {step.reason === "denied"
+            ? "가까운 병원을 찾으려면 위치 권한이 필요해요. 브라우저 설정에서 위치를 허용한 뒤 다시 시도해 주세요."
+            : "지금 위치를 확인하지 못했어요. 위치(GPS)가 켜져 있는지 확인하고 다시 시도해 주세요."}
+        </p>
         <button type="button" className="btn btn--navy btn--sm" onClick={onRetry}>다시 시도</button>
       </div>
     );
