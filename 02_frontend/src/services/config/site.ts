@@ -36,16 +36,16 @@ export const SITE = {
   /** 브랜드명 (추후 확정 시 변경) */
   brandName: "냥집사",
   brandTagline: "AI 반려묘 건강관리",
-  /** 홈 로고 (기존 home/assets/logo.png, 투명 배경) */
-  logo: asset("assets/logo.png"),
+  /** 홈 로고 (투명 배경). logo.png 와 같은 그림을 WebP 로 줄인 파일 (123KB → 18KB, 원본 PNG 는 남겨 둠) */
+  logo: asset("assets/logo.webp"),
   /** 브랜드 앱 아이콘 (헤더·푸터·채팅 프로필·탭 아이콘, 하늘 배경 빼꼼 고양이) */
   appIcon: asset("assets/app-icon.png"),
   /** 홈 히어로 배경 (하늘·구름 위 아기 고양이, 오른쪽 배치) */
   heroImage: asset("assets/hero-cat.webp"),
   /** 홈 히어로: 얼굴이 이불 밑에 숨은 사진 (앞발만). 고양이 모션이 준비되는 동안 보임 */
   heroImageEmpty: asset("assets/hero-cat-empty.webp"),
-  /** 지도·챗봇 로고 (기존 map-poc/assets/logo.png) */
-  mapLogo: asset("assets/logo-map.png"),
+  /** 지도·챗봇 로고. logo-map.png 와 같은 그림의 WebP (123KB → 18KB) */
+  mapLogo: asset("assets/logo-map.webp"),
   /** 고양이 간호사 캐릭터 (배경 투명 webp) */
   characters: {
     standing: asset("assets/characters/cat-standing.webp"),
