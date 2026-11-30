@@ -8,6 +8,7 @@ import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 import { Hero } from "./Hero";
 import { HomeChat, type HomeChatHandle } from "./HomeChat";
 import { HospitalCta } from "./HospitalCta";
+import { HomeGuideArea } from "./HomeGuideArea";
 import { analytics } from "../../services/analytics/analytics";
 
 export function HomePage() {
@@ -42,6 +43,13 @@ function HomeSections() {
   return (
     <div ref={rootRef} style={{ display: "contents" }}>
       <Hero onStartChat={() => chatRef.current?.open()} />
+      {/* 기능 사용법 · 노란 고양이 (예시 질문을 누르면 상담창을 열고 입력칸에 채움) */}
+      <HomeGuideArea
+        onAsk={(q) => {
+          chatRef.current?.open();
+          if (q) chatRef.current?.setInput(q);
+        }}
+      />
       <HospitalCta />
       {/* AI 상담: 오른쪽 아래 떠 있는 아이콘 + 스마트폰 크기 상담창 */}
       <HomeChat ref={chatRef} />
