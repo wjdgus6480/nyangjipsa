@@ -23,6 +23,7 @@ pub mod auth;
 pub mod cat_friendly;
 pub mod cats;
 pub mod chat;
+pub mod cleanup;
 pub mod collector;
 pub mod config;
 pub mod coordinate;

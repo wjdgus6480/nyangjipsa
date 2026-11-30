@@ -4,6 +4,7 @@ use anyhow::Context;
 use nyangjipsa_api::{
     AppState, app,
     chat::{ChatService, gemini::GeminiClient},
+    cleanup,
     config::Config,
     db,
     public_data::PublicDataClient,
@@ -48,6 +49,9 @@ async fn main() -> anyhow::Result<()> {
             "공공데이터 자동 동기화 꺼짐 (SYNC_INTERVAL_HOURS=0 또는 PUBLIC_DATA_SERVICE_KEY 없음)"
         ),
     }
+
+    // 만료 데이터 자동 정리 (하루 1번: 만료 세션·인증 토큰, 90일 지난 AI 호출 기록). 병원·진료비·회원 데이터는 건드리지 않음
+    cleanup::spawn_daily(pool.clone());
 
     // 챗봇 (GEMINI_API_KEY 가 있을 때만)
     let mut state = AppState::new(pool);
