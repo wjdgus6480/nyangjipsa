@@ -139,7 +139,16 @@ export function Chatbot({ logoSrc, map = null, layout = "floating" }: Props) {
     const controller = (controllerRef.current = new AbortController());
     setBusy(true);
     try {
-      const data = await postChat(chatCat.withCat(req), controller.signal);
+      // 지도에서 길찾기를 열어 두었으면 그 요약도 함께 (길 질문에 화면과 맞게 답하도록)
+      // 위치를 허용했으면 지금 지도 지역 이름도 (좌표는 보내지 않음)
+      const route = map?.getRoute?.() ?? undefined;
+      const area = map?.getArea?.() ?? undefined;
+      // 좌표가 내 위치인지 지도 중심인지 (지도 중심이면 "지금 여기 어디야?"에 실제 위치와 다를 수 있다고 안내)
+      const location_basis = req.lat == null ? undefined : latest.current.myLocation ? ("my_location" as const) : ("map_center" as const);
+      const data = await postChat(
+        chatCat.withCat({ ...req, ...(route ? { route } : {}), ...(area ? { area } : {}), ...(location_basis ? { location_basis } : {}) }),
+        controller.signal,
+      );
       const msg: AssistantMessage = C.toAssistantMessage(data);
       if (C.needsHospitalFallback(data) && req.lat != null && req.lon != null) {
         const extra = await searchHospitalsFallback({ lat: req.lat, lon: req.lon }, controller.signal);

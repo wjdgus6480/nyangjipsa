@@ -25,7 +25,8 @@ describe("챗봇", () => {
     expect(screen.getByText("검색 기준: 지도 중심 ·")).toBeInTheDocument();
     type("근처 병원 알려줘");
     const card = (await screen.findByText("냥병원")).closest("article") as HTMLElement;
-    expect(calls[0].body).toEqual({ message: "근처 병원 알려줘", history: [], lat: 37.5233, lon: 127.049 });
+    // 지도 중심 좌표임을 함께 알림 (서버가 "지금 여기 어디야?"에 실제 위치와 다를 수 있다고 안내)
+    expect(calls[0].body).toEqual({ message: "근처 병원 알려줘", history: [], lat: 37.5233, lon: 127.049, location_basis: "map_center" });
     expect(card).toHaveTextContent("850m");
     // 그냥 병원 찾기에서는 카드에 가격을 보여 주지 않음 (가격은 가격 비교표에서만)
     expect(card).not.toHaveTextContent("11,000원");
