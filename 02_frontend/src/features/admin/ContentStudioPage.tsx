@@ -4,12 +4,12 @@
 // 보기: "대시보드"(탭별 핵심 숫자·순위·그래프·카드) / "표"(시트 그대로). 표 전체 복사는 TSV(시트·엑셀 붙여넣기용).
 // 분석 탭(1~4)은 GAS 가 다시 분석하면 시트를 덮어쓰므로, 서버가 저장한 이력으로 날짜별 조회·이전 분석과 비교를 합니다.
 // 성과 리포트는 냥집사 DB 의 발행 기록·성과 입력(ContentPerformance)으로 보여 줍니다.
-import { useEffect, useRef, useState } from "react";
-import { getAdminSheet, getPublications, getSheetSnapshot, getSheetSnapshots } from "../../services/api/admin";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getAdminSheet, getAnalysisStatus, getPublications, getSheetSnapshot, getSheetSnapshots, startAnalysis } from "../../services/api/admin";
 import { isAbortError } from "../../services/api/client";
 import { SITE } from "../../services/config/site";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
-import type { AdminSheet, Publication, SheetSnapshot } from "../../types/api";
+import type { AdminSheet, AnalysisJob, Publication, SheetSnapshot } from "../../types/api";
 import { InstaIcon, Segmented } from "./adminUi";
 import { ContentPerformance, type PublishDraft } from "./ContentPerformance";
 import { kstDate, snapshotLabel, staleDays } from "./contentStudioHistory";
@@ -81,6 +81,49 @@ export function ContentStudioPage() {
   const [pick, setPick] = useState<Partial<Record<SheetName, Pick>>>({});
   const [compare, setCompare] = useState<Partial<Record<SheetName, Compare>>>({});
   const [draft, setDraft] = useState<PublishDraft | null>(null);
+  // 지금 분석하기: 진행 상태 (돌고 있으면 몇 초마다 확인, 끝나면 지금 탭을 다시 불러옴)
+  const [job, setJob] = useState<AnalysisJob | null>(null);
+  const [jobError, setJobError] = useState<string | null>(null);
+  const wasRunning = useRef(false);
+
+  /** 새 상태를 받음. 돌던 분석이 성공으로 끝났으면 분석 탭 결과를 비우고 지금 탭을 다시 불러옴 */
+  const applyJob = useCallback((next: AnalysisJob) => {
+    if (wasRunning.current && !next.running && next.ok) {
+      setCache((c) => ({ ...c, "1_키워드조사": undefined, "2_관심도분석": undefined, "3_연관키워드": undefined, "4_검색트렌드": undefined }));
+      setReq((r) => ({ tab: r.tab, n: r.n + 1 }));
+    }
+    wasRunning.current = next.running;
+    setJob(next);
+  }, []);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    getAnalysisStatus(ac.signal)
+      .then(applyJob)
+      .catch(() => {});
+    return () => ac.abort();
+  }, [applyJob]);
+
+  useEffect(() => {
+    if (!job?.running) return;
+    const t = window.setInterval(() => {
+      getAnalysisStatus()
+        .then(applyJob)
+        .catch(() => {});
+    }, 4000);
+    return () => window.clearInterval(t);
+  }, [job?.running, applyJob]);
+
+  const runAnalysis = async () => {
+    if (!window.confirm("네이버 데이터랩으로 키워드 조사 → 관심도 → 연관 키워드 → 검색 트렌드를 다시 분석할까요? 1~2분 걸리고, 끝나면 화면이 자동으로 바뀌어요.")) return;
+    setJobError(null);
+    try {
+      applyJob(await startAnalysis());
+    } catch (e) {
+      setJobError(e instanceof Error ? e.message : "분석을 시작하지 못했어요");
+    }
+  };
+
   // 콘텐츠 탭: 어떤 초안을 이미 발행했는지 (발행 기록의 콘텐츠 행 번호)
   const [published, setPublished] = useState<Publication[]>([]);
 
@@ -193,11 +236,24 @@ export function ContentStudioPage() {
           <a className="adm-btn adm-btn--ghost adm-btn--insta" href={SITE.instagram.url} target="_blank" rel="noreferrer noopener" aria-label={`냥집사 인스타그램 @${SITE.instagram.handle} 새 창으로 열기`}>
             <InstaIcon /> 인스타그램
           </a>
-          <button type="button" className="adm-btn" onClick={() => load(tab)} disabled={loading} aria-busy={loading}>
+          <button type="button" className="adm-btn adm-btn--ghost" onClick={() => load(tab)} disabled={loading} aria-busy={loading}>
             {loading ? "불러오는 중…" : "새로고침"}
+          </button>
+          <button type="button" className="adm-btn" onClick={() => void runAnalysis()} disabled={!!job?.running} aria-busy={!!job?.running} title="키워드 조사 → 관심도 → 연관 키워드 → 검색 트렌드 (네이버 데이터랩)">
+            {job?.running ? "분석 중…" : "지금 분석하기"}
           </button>
         </div>
       </header>
+
+      {(job?.running || jobError || (job?.finished_at && job.message)) && (
+        <p className={"adm-alert " + (jobError || job?.ok === false ? "is-error" : "is-info")} role="status">
+          {jobError
+            ? jobError
+            : job?.running
+              ? "분석 중이에요 — 키워드 조사 → 관심도 → 연관 키워드 → 검색 트렌드 (1~2분). 끝나면 화면이 자동으로 바뀌어요."
+              : `${job?.message}${job?.changed_tabs ? ` · 새 결과 ${job.changed_tabs}개 탭 저장` : ""} (${fmtFetchedAt(job?.finished_at ?? "")})`}
+        </p>
+      )}
 
       <nav className="adm-studio__tabs" aria-label="콘텐츠 스튜디오 탭">
         <Segmented label="시트 탭" value={tab} options={CONTENT_SHEETS.map((s) => ({ value: s, label: SHEET_LABELS[s] }))} onChange={pickTab} />

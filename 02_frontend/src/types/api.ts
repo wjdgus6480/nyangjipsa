@@ -642,6 +642,16 @@ export interface AdminSheet {
   snapshot?: SheetSnapshot | null;
 }
 
+/** 지금 분석하기 (GAS runAll) 진행 상태 — routes/admin_content.rs AnalysisJob */
+export interface AnalysisJob {
+  running: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  ok: boolean | null;
+  message: string | null;
+  changed_tabs: number | null;
+}
+
 /** 분석 이력 하나 (시트 내용이 바뀔 때마다 1개) */
 export interface SheetSnapshot {
   id: number;
@@ -689,15 +699,28 @@ export interface Publication {
   created_at: string;
   /** 추적 링크 클릭 누계 (자동) */
   clicks_total: number;
-  /** 추적 링크 ({사이트}/go/{code}) */
+  /** 추적(UTM) 링크 ({사이트}/go/{code}). 자리는 ?s=story|ad|post */
   tracking_url: string;
+  /** 자리별 클릭 (story·ad·post, 자리 표시 없는 옛 링크는 none) */
+  clicks_by?: Record<string, number>;
   metrics: PublicationMetric[];
+}
+
+/** 채널 프로필에 상시로 거는 추적 링크 (인스타그램 프로필 링크는 하나뿐이라 채널 단위로 집계) */
+export interface ProfileLink {
+  id: number;
+  channel: PublishChannel;
+  code: string;
+  landing_path: string;
+  clicks_total: number;
+  tracking_url: string;
 }
 
 export interface PublicationList {
   /** 한국 기준 오늘 (YYYY-MM-DD) */
   today: string;
   items: Publication[];
+  profile_links: ProfileLink[];
   /** 최근 120일 추적 링크 클릭 (한국 날짜별) */
   clicks_daily: { publication_id: number; day: string; clicks: number }[];
 }

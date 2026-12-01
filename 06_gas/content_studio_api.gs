@@ -1,19 +1,22 @@
 /**
  * ============================================================
- *  냥집사 콘텐츠 스튜디오 — Google Sheets 읽기 전용 웹앱 (신규 파일)
+ *  냥집사 콘텐츠 스튜디오 — Google Sheets 조회 + 분석 실행 웹앱
  * ------------------------------------------------------------
  *  - step0~step6(냥집사 마케팅 자동화)과 같은 프로젝트에 "추가"하는 파일입니다.
- *  - 시트에 쓰는 코드가 없습니다 (읽기만: getSheetByName, getDisplayValues).
+ *  - 조회(listSheets·readSheet)는 읽기만 합니다 (getSheetByName, getDisplayValues).
+ *  - runAnalysis 는 관리자 화면의 [지금 분석하기] 버튼용: 메뉴의 [전체 분석 (1 → 4)] 과 같은 runAll() 을 실행합니다
+ *    (1_키워드조사 ~ 4_검색트렌드 탭을 다시 씀, 콘텐츠 생성·메일 발송은 하지 않음). 동시에 두 번 돌지 않게 잠금.
  *  - 메뉴(onOpen)·트리거·메일·AI 호출을 건드리지 않습니다.
  *  - 함수·변수 이름은 모두 contentStudio_ / CONTENT_STUDIO_ 로 시작해 기존 이름과 겹치지 않습니다.
  *  - 호출자는 냥집사 백엔드뿐입니다. 스크립트 속성 CONTENT_STUDIO_SECRET 과 같은 비밀값을 본문에 보내야 합니다.
  *
  *  요청 (POST, JSON 본문)
  *    { "action": "listSheets", "secret": "…", "params": {} }
- *    { "action": "readSheet",  "secret": "…", "params": { "name": "2_상품분석" } }
+ *    { "action": "readSheet",  "secret": "…", "params": { "name": "2_관심도분석" } }
+ *    { "action": "runAnalysis", "secret": "…", "params": {} }   → 끝나면 { ok: true, data: { seconds } }
  *  응답
  *    { "ok": true,  "data": … }
- *    { "ok": false, "error": { "code": "unauthorized | not_allowed | sheet_not_found | bad_request | internal" } }
+ *    { "ok": false, "error": { "code": "unauthorized | not_allowed | sheet_not_found | bad_request | busy | analysis_failed | internal" } }
  * ============================================================
  */
 
@@ -37,6 +40,9 @@ function doPost(e) {
     }
     if (body.action === 'readSheet') {
       return contentStudio_json_(contentStudio_readSheet_(String(params.name || '')));
+    }
+    if (body.action === 'runAnalysis') {
+      return contentStudio_json_(contentStudio_runAnalysis_());
     }
     return contentStudio_json_({ ok: false, error: { code: 'bad_request' } });
   } catch (err) {
@@ -99,6 +105,22 @@ function contentStudio_readSheet_(name) {
     ok: true,
     data: { name: name, total_rows: totalRows, total_cols: totalCols, rows: rows, truncated: truncated },
   };
+}
+
+/** 분석 1 → 4 실행 (runAll). 이미 돌고 있으면 busy */
+function contentStudio_runAnalysis_() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return { ok: false, error: { code: 'busy' } };
+  var start = new Date().getTime();
+  try {
+    runAll();
+    return { ok: true, data: { seconds: Math.round((new Date().getTime() - start) / 1000) } };
+  } catch (err) {
+    console.error('content studio runAnalysis: ' + (err && err.message ? err.message : err));
+    return { ok: false, error: { code: 'analysis_failed', message: String(err && err.message ? err.message : err).slice(0, 200) } };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function contentStudio_json_(obj) {

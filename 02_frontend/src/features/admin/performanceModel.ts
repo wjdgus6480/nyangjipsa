@@ -19,8 +19,24 @@ export const METRIC_LABELS: Record<MetricKey, string> = {
 };
 export const METRIC_KEYS = Object.keys(METRIC_LABELS) as MetricKey[];
 
-export const CHANNEL_LABELS: Record<PublishChannel, string> = { instagram: "인스타그램", blog: "블로그", homepage: "홈페이지", etc: "기타" };
+export const CHANNEL_LABELS: Record<PublishChannel, string> = { instagram: "인스타그램", blog: "네이버 블로그", homepage: "홈페이지", etc: "기타" };
 export const FORMAT_OPTIONS: PublishFormat[] = ["카드뉴스", "릴스", "FAQ", "블로그", "기타"];
+
+/** 채널에 올릴 수 있는 형식 (백엔드 admin_publish.rs format_fits 와 같음) */
+export const CHANNEL_FORMATS: Record<PublishChannel, PublishFormat[]> = {
+  instagram: ["카드뉴스", "릴스"],
+  blog: ["블로그"],
+  homepage: ["FAQ"],
+  etc: FORMAT_OPTIONS,
+};
+
+/** 형식 → 기본 채널 (카드뉴스·릴스 = 인스타그램, 블로그 = 네이버 블로그, FAQ = 홈페이지) */
+export function channelFor(format: PublishFormat): PublishChannel {
+  return format === "블로그" ? "blog" : format === "FAQ" ? "homepage" : format === "기타" ? "etc" : "instagram";
+}
+
+/** 형식 화면 이름 */
+export const formatName = (f: string) => (f === "블로그" ? "블로그 포스팅" : f);
 
 /** 성과를 확인하는 날 (발행 후 N일)과 기록으로 인정하는 오차(일) */
 export const CHECKPOINTS = [
@@ -125,8 +141,11 @@ export function summarize(list: PublicationList, period: PeriodKey): PeriodSumma
     shares = add(shares, gainInPeriod(p, "shares", start, list.today));
     profileVisits = add(profileVisits, gainInPeriod(p, "profile_visits", start, list.today));
   });
+  // 클릭 = 게시물 링크 + 채널 프로필 링크
   const clicks =
-    period === "all" ? list.items.reduce((a, p) => a + p.clicks_total, 0) : list.clicks_daily.filter((c) => !start || c.day >= start).reduce((a, c) => a + c.clicks, 0);
+    period === "all"
+      ? list.items.reduce((a, p) => a + p.clicks_total, 0) + (list.profile_links ?? []).reduce((a, l) => a + l.clicks_total, 0)
+      : list.clicks_daily.filter((c) => !start || c.day >= start).reduce((a, c) => a + c.clicks, 0);
   const v = views as number | null;
   return {
     published: list.items.filter((p) => !start || p.published_on >= start).length,

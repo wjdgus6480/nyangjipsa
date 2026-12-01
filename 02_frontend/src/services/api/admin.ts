@@ -6,6 +6,7 @@ import type {
   AdminInquiryList,
   AdminMemberList,
   AdminSheet,
+  AnalysisJob,
   MetricInput,
   NewPublication,
   PublicationList,
@@ -28,6 +29,12 @@ export const getAdminGrowth = (period: GrowthPeriodKey, range: { start: string; 
 export const getAdminSheet = (name: string, signal?: AbortSignal) =>
   request<AdminSheet>("/api/admin/content/sheet", { query: { name }, signal });
 
+/** POST /api/admin/content/analysis — 지금 분석하기 (키워드 조사 → 관심도 → 연관 → 트렌드, 1~2분. 뒤에서 실행) */
+export const startAnalysis = () => request<AnalysisJob>("/api/admin/content/analysis", { method: "POST" });
+
+/** GET /api/admin/content/analysis — 분석 진행 상태 */
+export const getAnalysisStatus = (signal?: AbortSignal) => request<AnalysisJob>("/api/admin/content/analysis", { signal });
+
 /** GET /api/admin/content/snapshots — 분석 탭(1~4)의 이력 날짜 목록 (최신순) */
 export const getSheetSnapshots = (name: string, signal?: AbortSignal) =>
   request<SheetSnapshotList>("/api/admin/content/snapshots", { query: { name }, signal });
@@ -42,8 +49,8 @@ export const getPublications = (signal?: AbortSignal) => request<PublicationList
 export const createPublication = (body: NewPublication) =>
   request<{ id: number; code: string; tracking_url: string }>("/api/admin/content/publications", { method: "POST", body });
 
-/** PATCH /api/admin/content/publications/{id} — 게시물 주소·메모 고치기 */
-export const updatePublication = (id: number, body: { post_url?: string; memo?: string }) =>
+/** PATCH /api/admin/content/publications/{id} — 발행 기록 고치기 (모든 칸을 다시 보냄, 빈 문자열 = 지우기. 추적 코드·클릭·성과는 그대로) */
+export const updatePublication = (id: number, body: NewPublication) =>
   request<{ ok: true }>(`/api/admin/content/publications/${id}`, { method: "PATCH", body });
 
 /** DELETE /api/admin/content/publications/{id} — 잘못 적은 기록 지우기 */

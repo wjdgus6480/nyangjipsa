@@ -76,6 +76,7 @@ const m = (measured_on: string, views: number | null, saves: number | null = nul
 });
 
 afterEach(() => {
+  window.localStorage.clear();
   document.cookie = "nj_auth=; Max-Age=0; Path=/";
   vi.unstubAllGlobals();
 });
@@ -89,14 +90,19 @@ const at = (path: string) =>
 
 function login(opts: { snaps?: SheetSnapshot[]; live?: { rows: string[][]; snapshot: SheetSnapshot | null }; pubs?: PublicationList }) {
   document.cookie = "nj_auth=1; Path=/";
-  const content = [["생성 시각", "키워드", "분야", "위험 등급", "형식", "내용", "근거", "상태", "모델", "자동 검사"], ["2026-11-27 10:00", "고양이 설사", "건강", "B", "릴스", "0~3초: 화면", "기관", "검수 대기", "m", "통과"]];
+  const content = [["생성 시각", "키워드", "분야", "위험 등급", "형식", "내용", "근거", "상태", "모델", "자동 검사"], ["2026-11-27 09:00", "고양이 설사", "건강", "B", "릴스", "옛 대본", "기관", "검수 대기", "m", "통과"], ["2026-11-27 10:00", "고양이 설사", "건강", "B", "릴스", "0~3초: 화면", "기관", "검수 대기", "m", "통과"]];
   return mockFetch((url, init) => {
     const p = url.pathname;
     if (p === "/api/auth/me") return { json: { user: admin } };
     if (p === "/api/admin/content/snapshots") return { json: { items: opts.snaps ?? [] } };
     if (p === "/api/admin/content/snapshots/1") return { json: { sheet: { name: "2_관심도분석", total_rows: 6, total_cols: 13, rows: OLD, truncated: false }, fetched_at: S1.captured_at, snapshot: S1 } };
     if (p === "/api/admin/content/publications" && init?.method === "POST") return { status: 201, json: { id: 7, code: "zz23abcd", tracking_url: "http://localhost:5173/go/zz23abcd" } };
-    if (p === "/api/admin/content/publications") return { json: opts.pubs ?? { today: "2026-12-01", items: [], clicks_daily: [] } };
+    if (p === "/api/admin/content/publications/1" && init?.method === "PATCH") return { json: { ok: true } };
+    if (p === "/api/admin/content/analysis")
+      return init?.method === "POST"
+        ? { status: 202, json: { running: true, started_at: "2026-12-01T03:00:00Z", finished_at: null, ok: null, message: null, changed_tabs: null } }
+        : { json: { running: false, started_at: null, finished_at: null, ok: null, message: null, changed_tabs: null } };
+    if (p === "/api/admin/content/publications") return { json: opts.pubs ?? { today: "2026-12-01", items: [], profile_links: [], clicks_daily: [] } };
     if (p === "/api/admin/content/sheet") {
       const name = url.searchParams.get("name");
       if (name === "5_냥집사콘텐츠") return { json: { sheet: { name, total_rows: 2, total_cols: 10, rows: content, truncated: false }, fetched_at: "2026-12-01T00:00:00Z", snapshot: null } };
@@ -112,7 +118,7 @@ describe("분석 이력 화면", () => {
   test("이력이 2개면 바로 이전 분석과 자동 비교: 순위 변동·NEW·후보 변화", async () => {
     const { calls } = login({ snaps: [S2, S1] });
     at("/admin/content");
-    const cmp = await screen.findByRole("region", { name: "이전 분석과 비교" });
+    const cmp = await screen.findByRole("region", { name: "이전 분석과 비교" }, { timeout: 5000 });
     expect(cmp).toHaveTextContent("비교 기준: 2026-11-26 분석 (09/04~11/26)");
     expect(cmp).toHaveTextContent("새로 콘텐츠 후보가 된 키워드 고양이 신부전");
     const table = within(cmp).getByRole("table", { name: "순위 변동" });
@@ -152,6 +158,11 @@ describe("분석 이력 화면", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "콘텐츠 제작 결과" }));
     fireEvent.click(await screen.findByRole("radio", { name: "릴스 1" }));
+    // 같은 키워드·형식 초안 2개 → 카드 1개, 이전 초안은 카드 안에서 펼쳐 봄
+    expect(within(screen.getByRole("list", { name: "콘텐츠 목록" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText(/이전 초안 1건은 최신 카드 안에 합쳤어요/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "이전 초안 1개 보기" }));
+    expect(screen.getByText("옛 대본")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "고양이 설사 릴스 발행 기록하기" }));
 
     const form = await screen.findByRole("form", { name: "발행 기록 추가" });
@@ -161,12 +172,13 @@ describe("분석 이력 화면", () => {
     fireEvent.click(within(form).getByRole("button", { name: /발행 기록 저장/ }));
     expect(await screen.findByText(/추적 링크: http:\/\/localhost:5173\/go\/zz23abcd/)).toBeInTheDocument();
     const post = calls.find((c) => c.method === "POST")!;
-    expect(post.body).toMatchObject({ channel: "instagram", format: "릴스", keyword: "고양이 설사", content_row: 2, post_url: "https://www.instagram.com/reel/abc/" });
+    expect(post.body).toMatchObject({ channel: "instagram", format: "릴스", keyword: "고양이 설사", content_row: 3, post_url: "https://www.instagram.com/reel/abc/" });
   });
 
   test("성과 리포트: 기간별 요약, 1·7·30일 칸, 오늘 입력할 성과, 형식별 성과", async () => {
     const pubs: PublicationList = {
       today: "2026-12-01",
+      profile_links: [{ id: 9, channel: "instagram", code: "igprof22", landing_path: "/map", clicks_total: 5, tracking_url: "http://localhost:5173/go/igprof22" }],
       items: [
         pub({ id: 2, code: "new22222", published_on: "2026-11-24", format: "카드뉴스", clicks_total: 3, metrics: [m("2026-11-25", 90, 4)] }),
         pub({ metrics: [m("2026-11-02", 100, 2), m("2026-11-08", 700, 20), m("2026-11-30", 1500, 40)] }),
@@ -177,7 +189,7 @@ describe("분석 이력 화면", () => {
         { publication_id: 2, day: "2026-12-01", clicks: 3 },
       ],
     };
-    login({ pubs });
+    const { calls } = login({ pubs });
     at("/admin/content");
     await screen.findByRole("region", { name: "관심도 요약" });
     fireEvent.click(screen.getByRole("radio", { name: "성과 리포트" }));
@@ -188,12 +200,58 @@ describe("분석 이력 화면", () => {
     expect(kpis).toHaveTextContent("링크 클릭 (자동)7");
     // 오늘(12/1) = 11/24 발행 + 7일 → 입력할 때
     expect(screen.getByRole("region", { name: "오늘 입력할 성과" })).toHaveTextContent("고양이 종합백신 카드뉴스 — 7일 성과");
-    const row = screen.getAllByText("고양이 종합백신")[0].closest("tr")!;
+    const row = screen.getAllByText("고양이 종합백신")[0].closest("li")!;
     expect(row).toHaveTextContent("입력할 때");
     expect(row).toHaveTextContent("12/24 예정");
     fireEvent.click(screen.getByRole("radio", { name: "전체" }));
-    expect(screen.getByRole("region", { name: "성과 요약" })).toHaveTextContent("링크 클릭 (자동)12");
+    expect(screen.getByRole("region", { name: "성과 요약" })).toHaveTextContent("링크 클릭 (자동)17"); // 게시물 12 + 프로필 5
+    // 형식별 성과는 처음에 꺼져 있음 → 보기 스위치로 켬
+    expect(screen.queryByRole("region", { name: "형식별 성과" })).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "형식별 성과" }));
     expect(screen.getByRole("region", { name: "형식별 성과" })).toHaveTextContent("700 (1건 기준)");
+
+    // UTM 링크: 인스타 프로필(통합) 하나 + 게시물마다 자리별 작은 복사 버튼
+    const utm = screen.getByRole("region", { name: "UTM 링크" });
+    expect(utm).toHaveTextContent("인스타그램 프로필 (통합)");
+    expect(utm).toHaveTextContent("http://localhost:5173/go/igprof22");
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(within(utm).getByRole("button", { name: "복사 UTM 링크 복사" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost:5173/go/igprof22"));
+    const reelRow = screen.getByRole("button", { name: "고양이 종합백신 릴스 기록 수정" }).closest("li")!;
+    fireEvent.click(within(reelRow).getByRole("button", { name: "스토리 UTM 링크 복사" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost:5173/go/abcd2345?s=story"));
+    expect(within(reelRow).getByRole("button", { name: "광고 UTM 링크 복사" })).toBeInTheDocument();
+    const blogLike = screen.getByRole("button", { name: "고양이 종합백신 카드뉴스 기록 수정" }).closest("li")!;
+    expect(within(blogLike).queryByRole("button", { name: "본문 UTM 링크 복사" })).toBeNull();
+
+    // [수정]: 입력칸이 기존 값으로 채워지고, 채널을 블로그로 바꾸면 형식이 블로그 포스팅으로 맞춰짐
+    fireEvent.click(screen.getByRole("button", { name: "고양이 종합백신 릴스 기록 수정" }));
+    const form = screen.getByRole("form", { name: "발행 기록 수정" });
+    expect(within(form).getByRole("combobox", { name: "형식" })).toHaveValue("릴스");
+    expect(within(form).getByRole("textbox", { name: "게시물 주소" })).toHaveValue("https://www.instagram.com/reel/x/");
+    fireEvent.change(within(form).getByRole("combobox", { name: "채널" }), { target: { value: "blog" } });
+    expect(within(form).getByRole("combobox", { name: "형식" })).toHaveValue("블로그");
+    fireEvent.change(within(form).getByRole("combobox", { name: "채널" }), { target: { value: "instagram" } });
+    fireEvent.change(within(form).getByRole("textbox", { name: "게시물 주소" }), { target: { value: "" } });
+    fireEvent.click(within(form).getByRole("button", { name: "수정 저장" }));
+    expect(await screen.findByText(/기록을 고쳤어요/)).toBeInTheDocument();
+    const patchCall = calls.find((c) => c.method === "PATCH")!;
+    expect(patchCall.url).toBe("/api/admin/content/publications/1");
+    expect(patchCall.body).toMatchObject({ channel: "instagram", format: "카드뉴스", post_url: "", memo: "" });
+  });
+});
+
+describe("지금 분석하기", () => {
+  test("버튼을 누르면 확인 후 분석을 시작하고, 도는 동안 버튼을 막고 안내를 보여 줌", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { calls } = login({});
+    at("/admin/content");
+    await screen.findByRole("region", { name: "관심도 요약" });
+    fireEvent.click(screen.getByRole("button", { name: "지금 분석하기" }));
+    expect(await screen.findByRole("button", { name: "분석 중…" })).toBeDisabled();
+    expect(screen.getByText(/분석 중이에요 — 키워드 조사 → 관심도/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/admin/content/analysis")).toBe(true);
   });
 });
 
@@ -248,6 +306,7 @@ describe("이력·성과 계산", () => {
 
     const list: PublicationList = {
       today: "2026-12-01",
+      profile_links: [{ id: 9, channel: "instagram", code: "igprof22", landing_path: "/map", clicks_total: 4, tracking_url: "x" }],
       items: [p, pub({ id: 2, published_on: "2026-12-01", format: "카드뉴스", clicks_total: 1 })],
       clicks_daily: [
         { publication_id: 1, day: "2026-11-30", clicks: 2 },
@@ -258,7 +317,7 @@ describe("이력·성과 계산", () => {
     const s = summarize(list, "7");
     expect([s.published, s.views, s.clicks]).toEqual([1, 800, 3]);
     expect(s.clickRate).toBeCloseTo(3 / 800);
-    expect(summarize(list, "all").clicks).toBe(10);
+    expect(summarize(list, "all").clicks).toBe(14); // 게시물 10 + 프로필 링크 4
     expect(dailySeries(list, 3)).toEqual([
       { day: "2026-11-29", clicks: 0, published: 0 },
       { day: "2026-11-30", clicks: 2, published: 0 },

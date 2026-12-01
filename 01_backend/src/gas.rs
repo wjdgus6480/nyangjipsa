@@ -1,4 +1,4 @@
-//! Google Apps Script(GAS) 웹앱 클라이언트 — 콘텐츠 스튜디오의 Google Sheets **읽기 전용** 조회.
+//! Google Apps Script(GAS) 웹앱 클라이언트 — 콘텐츠 스튜디오의 Google Sheets 조회 + 분석 실행(`runAnalysis`, 관리자 버튼).
 //!
 //! - 브라우저는 GAS 를 직접 부르지 않습니다. 관리자 API(`/api/admin/content/*`)가 이 클라이언트로만 호출합니다.
 //! - 웹앱 주소(`GAS_WEBAPP_URL`)와 비밀값(`GAS_WEBAPP_SECRET`)은 서버 `.env` 에만 둡니다. 로그·오류 문구에 넣지 않습니다.
@@ -65,8 +65,13 @@ pub struct SheetTable {
     pub truncated: bool,
 }
 
+/// 분석 실행(runAll)을 기다리는 최대 시간 (GAS 한 번 실행 제한 6분 + 여유)
+const RUN_TIMEOUT: Duration = Duration::from_secs(390);
+
 pub struct GasClient {
     http: reqwest::Client,
+    /// 분석 실행용 (오래 걸림)
+    run_http: reqwest::Client,
     url: String,
     secret: String,
     limit: Semaphore,
@@ -91,6 +96,10 @@ impl GasClient {
                 .timeout(Duration::from_secs(30))
                 .redirect(reqwest::redirect::Policy::limited(5))
                 .build()?,
+            run_http: reqwest::Client::builder()
+                .timeout(RUN_TIMEOUT)
+                .redirect(reqwest::redirect::Policy::limited(5))
+                .build()?,
             url: url.to_string(),
             secret: secret.trim().to_string(),
             limit: Semaphore::new(MAX_CONCURRENT),
@@ -99,14 +108,22 @@ impl GasClient {
 
     /// GAS 웹앱 호출. 성공하면 `data` 를 돌려줍니다.
     async fn call(&self, action: &str, params: Value) -> Result<Value, GasError> {
+        self.call_with(&self.http, action, params).await
+    }
+
+    async fn call_with(
+        &self,
+        http: &reqwest::Client,
+        action: &str,
+        params: Value,
+    ) -> Result<Value, GasError> {
         let _permit = self
             .limit
             .acquire()
             .await
             .map_err(|_| GasError::Network("요청 제한 오류".into()))?;
         let body = json!({ "action": action, "secret": self.secret, "params": params });
-        let res = self
-            .http
+        let res = http
             .post(&self.url)
             .json(&body)
             .send()
@@ -134,6 +151,14 @@ impl GasClient {
         Ok(sheets)
     }
 
+    /// 분석 1 → 4 실행 (GAS `runAll`, 1~2분). 끝나면 걸린 초를 돌려줍니다.
+    pub async fn run_analysis(&self) -> Result<u64, GasError> {
+        let data = self
+            .call_with(&self.run_http, "runAnalysis", json!({}))
+            .await?;
+        Ok(data.get("seconds").and_then(Value::as_u64).unwrap_or(0))
+    }
+
     /// 탭 하나 읽기. `name` 은 호출 전에 `ALLOWED_SHEETS` 로 검사합니다.
     pub async fn read_sheet(&self, name: &str) -> Result<SheetTable, GasError> {
         let data = self.call("readSheet", json!({ "name": name })).await?;
@@ -154,9 +179,8 @@ fn parse_envelope(text: &str) -> Result<Value, GasError> {
                 .unwrap_or("unknown");
             // 알려진 코드만 그대로 쓰고, 나머지는 unknown (GAS 가 보낸 임의 문구를 로그·응답에 싣지 않음)
             let code = match code {
-                "unauthorized" | "sheet_not_found" | "not_allowed" | "bad_request" | "internal" => {
-                    code
-                }
+                "unauthorized" | "sheet_not_found" | "not_allowed" | "bad_request" | "internal"
+                | "busy" | "analysis_failed" => code,
                 _ => "unknown",
             };
             Err(GasError::Remote(code.to_string()))

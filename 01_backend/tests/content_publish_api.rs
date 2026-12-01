@@ -233,6 +233,10 @@ async fn publications_metrics_and_tracking_link(pool: PgPool) {
             json!({"published_on": d(0), "channel": "instagram", "format": "릴스", "keyword": "k", "clicks": 5}),
             "모르는 칸",
         ),
+        (
+            json!({"published_on": d(0), "channel": "instagram", "format": "블로그", "keyword": "k"}),
+            "채널·형식 짝",
+        ),
     ] {
         let r = send(
             &app,
@@ -290,15 +294,27 @@ async fn publications_metrics_and_tracking_link(pool: PgPool) {
 
     // 추적 링크: 사람 클릭 2번, 미리보기 로봇 1번 → 클릭 2
     let go = format!("/go/{code}");
-    let (st, loc) = open(&app, &go, "Mozilla/5.0 (iPhone) Instagram 300.0").await;
+    let (st, loc) = open(
+        &app,
+        &format!("{go}?s=story"),
+        "Mozilla/5.0 (iPhone) Instagram 300.0",
+    )
+    .await;
     assert_eq!(st, StatusCode::FOUND);
     assert!(
         loc.ends_with(&format!(
-            "/map?utm_source=instagram&utm_medium=reels&utm_campaign=pub_{code}"
+            "/map?utm_source=instagram&utm_medium=reels&utm_campaign=pub_{code}&utm_content=story"
         )),
         "{loc}"
     );
-    open(&app, &go, "Mozilla/5.0 (Android) Instagram").await;
+    // 모르는 자리 값은 무시 (utm_content 없음)
+    let (_, loc) = open(
+        &app,
+        &format!("{go}?s=evil"),
+        "Mozilla/5.0 (Android) Instagram",
+    )
+    .await;
+    assert!(loc.ends_with(&format!("utm_campaign=pub_{code}")), "{loc}");
     open(&app, &go, "facebookexternalhit/1.1").await;
     // 없는 코드·이상한 코드는 홈으로 (기록 없음)
     let (st, loc) = open(&app, "/go/zzzzzzzz", "Mozilla").await;
@@ -315,6 +331,8 @@ async fn publications_metrics_and_tracking_link(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK);
     let p = &r.body["items"][0];
     assert_eq!(p["clicks_total"], 2);
+    assert_eq!(p["clicks_by"]["story"], 1);
+    assert_eq!(p["clicks_by"]["none"], 1);
     let ms = p["metrics"].as_array().unwrap();
     assert_eq!(ms.len(), 3);
     assert_eq!(ms[1]["views"], 850, "같은 날은 덮어씀");
@@ -328,19 +346,101 @@ async fn publications_metrics_and_tracking_link(pool: PgPool) {
     assert_eq!(today_clicks, 2);
     assert_eq!(r.body["today"], today.to_string());
 
-    // 게시물 주소 고치기, 지우기
+    // 같은 초안(행 4)을 같은 채널에 또 기록 → 409, 다른 채널(블로그 아님 → 형식 짝 오류)
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/publications")
+            .cookie(&boss)
+            .json(json!({ "published_on": d(1), "channel": "instagram", "format": "카드뉴스", "keyword": "고양이 종합백신", "content_row": 4 })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
+    assert!(r.error().contains("수정"));
+
+    // 수정: 형식·키워드·주소·메모를 고쳐도 추적 코드와 클릭은 그대로
     let one = format!("/api/admin/content/publications/{id}");
     let r = send(
         &app,
-        Req::new("PATCH", &one)
-            .cookie(&boss)
-            .json(json!({ "memo": "프로필 링크로 연결" })),
+        Req::new("PATCH", &one).cookie(&boss).json(json!({
+            "published_on": d(30), "channel": "instagram", "format": "카드뉴스",
+            "keyword": "고양이 종합백신 비용", "content_row": 4,
+            "post_url": "https://www.instagram.com/p/fixed/", "landing_path": "/map", "memo": "프로필 링크로 연결"
+        })),
     )
     .await;
-    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    // 이미 적은 성과(30일 전)보다 발행일을 늦출 수 없음
+    let r = send(
+        &app,
+        Req::new("PATCH", &one).cookie(&boss).json(json!({
+            "published_on": d(10), "channel": "instagram", "format": "카드뉴스", "keyword": "k"
+        })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = send(
+        &app,
+        Req::new("GET", "/api/admin/content/publications").cookie(&boss),
+    )
+    .await;
+    let p = &r.body["items"][0];
+    assert_eq!(p["code"], code.as_str());
+    assert_eq!(p["format"], "카드뉴스");
+    assert_eq!(p["keyword"], "고양이 종합백신 비용");
+    assert_eq!(p["clicks_total"], 2);
+
+    // 인스타그램 프로필 링크: 채널마다 하나, 목록에는 따로, 클릭은 프로필로 집계
+    let links = r.body["profile_links"].as_array().unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0]["channel"], "instagram");
+    let pcode = links[0]["code"].as_str().unwrap().to_string();
+    assert_eq!(
+        r.body["items"].as_array().unwrap().len(),
+        1,
+        "프로필 링크는 발행 기록 목록에 안 섞임"
+    );
+    let (_, loc) = open(
+        &app,
+        &format!("/go/{pcode}"),
+        "Mozilla/5.0 (iPhone) Instagram",
+    )
+    .await;
+    assert!(
+        loc.ends_with(
+            "/map?utm_source=instagram&utm_medium=profile&utm_campaign=instagram_profile&utm_content=profile"
+        ),
+        "{loc}"
+    );
+    open(
+        &app,
+        &format!("/go/{pcode}"),
+        "Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)",
+    )
+    .await;
+    let r = send(
+        &app,
+        Req::new("GET", "/api/admin/content/publications").cookie(&boss),
+    )
+    .await;
+    assert_eq!(
+        r.body["profile_links"][0]["clicks_total"], 1,
+        "네이버 로봇은 안 셈"
+    );
+    assert_eq!(
+        r.body["profile_links"][0]["code"],
+        pcode.as_str(),
+        "다시 불러도 같은 링크"
+    );
+    let pid = r.body["profile_links"][0]["id"].as_i64().unwrap();
+    let r = send(
+        &app,
+        Req::new("DELETE", &format!("/api/admin/content/publications/{pid}")).cookie(&boss),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "프로필 링크는 못 지움");
     let r = send(&app, Req::new("DELETE", &one).cookie(&boss)).await;
     assert_eq!(r.status, StatusCode::OK);
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM content_link_clicks")
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM content_link_clicks c JOIN content_publications p ON p.id = c.publication_id WHERE p.kind = 'post'")
         .fetch_one(&app.pool)
         .await
         .unwrap();
