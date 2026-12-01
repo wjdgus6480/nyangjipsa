@@ -167,6 +167,8 @@
 .map-page .rp-summary { font-size:13px; font-weight:700; margin:4px 0 6px; }
 .map-page .rp-steps { margin:0; padding-left:20px; font-size:13px; line-height:1.55; color:var(--fg); }
 .map-page .rp-note { margin:8px 0 0; font-size:11px; color:var(--muted); }
+.map-page .rp-ask { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; margin-top:10px; font:inherit; font-size:13px; font-weight:700; padding:9px; border:1px solid var(--primary-strong); border-radius:10px; background:var(--secondary); color:var(--fg); cursor:pointer; }
+.map-page .rp-ask:hover { background:var(--primary); }
 .map-page .rp-kakao { display:inline-block; margin-top:10px; font-size:12px; font-weight:700; color:var(--accent); }
 
 /* 길찾기 선 모양 범례 (지도 선과 같은 모양: 도보 점선, 버스·지하철 테두리 + 가운데 흰 점선) */

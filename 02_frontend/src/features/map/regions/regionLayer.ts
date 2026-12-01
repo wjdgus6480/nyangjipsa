@@ -116,10 +116,12 @@ export function createRegionLayer(
   }
 
   // ---------- 데이터 ----------
+  // 경계는 짧은 좌표 형식(.rc.json, 원본 .json 의 약 40%)으로 받아 GeoJSON 으로 되돌림 — 모양은 원본과 같음
   async function fetchJson(url: string): Promise<RegionCollection> {
-    const res = await fetch(url, { signal: fetchController.signal });
-    if (!res.ok) throw new Error(`${url} ${res.status}`);
-    return res.json();
+    const compactUrl = url.replace(/.json$/, ".rc.json");
+    const res = await fetch(compactUrl, { signal: fetchController.signal });
+    if (!res.ok) throw new Error(`${compactUrl} ${res.status}`);
+    return C.decodeRegions(await res.json());
   }
   function index(lv: Level, fc: RegionCollection) {
     for (const f of fc.features) {
@@ -152,7 +154,27 @@ export function createRegionLayer(
     return emdPending.get(sgg)!;
   }
 
+  // 바탕 지도 그림을 먼저 받게: 첫 화면 지도 그림이 다 뜬 뒤(늦어도 2.5초 뒤)에 경계 파일을 받기 시작
+  let stopWaiting = () => {};
+  function afterFirstTiles(): Promise<void> {
+    return new Promise((resolve) => {
+      let done = false;
+      const go = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(fallback);
+        N.Event.removeListener(once);
+        resolve();
+      };
+      const fallback = setTimeout(go, 2500);
+      const once = N.Event.addListener(map, "tilesloaded", go);
+      stopWaiting = go; // 기다리는 중에 화면을 떠나면 이벤트·타이머 정리
+    });
+  }
+
   async function init() {
+    await afterFirstTiles();
+    if (destroyed) return;
     const [sido, sigungu] = await Promise.all([fetchJson(`${CFG.dataBase}/sido.json`), fetchJson(`${CFG.dataBase}/sigungu.json`)]);
     if (destroyed) return;
     layers.sido.addGeoJson(index("sido", sido), false);
@@ -450,6 +472,7 @@ export function createRegionLayer(
   function destroy() {
     destroyed = true;
     clearTimeout(timer);
+    stopWaiting();
     fetchController.abort();
     N.Event.removeListener(listeners);
     listeners.length = 0;

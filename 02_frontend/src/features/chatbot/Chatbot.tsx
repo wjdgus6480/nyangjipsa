@@ -20,6 +20,7 @@ import { createConsultTracker } from "../../services/analytics/consult";
 import { ChatCatPicker } from "../cats/ChatCatPicker";
 import { useChatCat } from "../cats/useChatCat";
 import { scrollChatToLatestAnswer } from "../../components/common/scroll";
+import { CHAT_ASK_EVENT } from "./chatAsk";
 
 const SEARCH_RADIUS_M = 3000; // 백엔드 CHAT_RADIUS_M 과 동일
 const FALLBACK_LIMIT = 5;
@@ -70,6 +71,19 @@ export function Chatbot({ logoSrc, map = null, layout = "floating" }: Props) {
     setOpen(false);
     fabRef.current?.focus({ preventScroll: true });
   }, [isPage]);
+
+  // 길찾기 등 지도 쪽에서 "AI에게 물어보기" → 챗봇을 열고 질문을 입력칸에 채움 (보내기는 사용자가)
+  useEffect(() => {
+    if (isPage) return;
+    const onAsk = (e: Event) => {
+      const text = (e as CustomEvent<{ text?: string }>).detail?.text;
+      if (!text) return;
+      setInput(text);
+      openPanel();
+    };
+    window.addEventListener(CHAT_ASK_EVENT, onAsk);
+    return () => window.removeEventListener(CHAT_ASK_EVENT, onAsk);
+  }, [isPage, openPanel]);
 
   useEffect(() => {
     if (isPage) return;

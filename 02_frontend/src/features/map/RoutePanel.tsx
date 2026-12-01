@@ -11,6 +11,7 @@ import type { ActionHospital } from "../hospital/HospitalActions";
 import { routeUrl } from "../hospital/hospitalLinks";
 import { RouteEndpoints } from "./RouteEndpoints";
 import { RouteTimeline } from "./RouteTimeline";
+import { askChatbot } from "../chatbot/chatAsk";
 import {
   LINE_STYLE,
   endpointLabel,
@@ -269,6 +270,11 @@ export function RoutePanel({ hospital, myLocation, onLocate, onDraw, onFocusPoin
               ))}
           </ul>
           {state.data.notices.length > 0 && <p className="rp-note">{state.data.notices.join(" ")}</p>}
+          {route && (
+            <button type="button" className="rp-ask" onClick={() => askChatbot(`${toName}까지 이 경로로 고양이를 데려갈 때 주의할 점 알려줘`)}>
+              <span aria-hidden="true">🐱</span> 가기 전에 AI에게 물어보기
+            </button>
+          )}
         </div>
       )}
 

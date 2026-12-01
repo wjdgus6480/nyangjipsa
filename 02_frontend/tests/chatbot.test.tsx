@@ -1,9 +1,10 @@
 // 챗봇(플로팅·단독 화면): 송수신·카드·오류/재시도·지도 연계·정리
 import { describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Chatbot } from "../src/features/chatbot/Chatbot";
 import type { MapBridge } from "../src/features/chatbot/mapBridge";
 import { chatReply, mockFetch } from "./helpers/fetch";
+import { askChatbot } from "../src/features/chatbot/chatAsk";
 
 const type = (text: string) => {
   const box = screen.getByLabelText("메시지 입력");
@@ -88,6 +89,15 @@ describe("챗봇", () => {
     fireEvent.click(await screen.findByRole("button", { name: "지도 중심 기준" }));
     await waitFor(() => expect(calls.length).toBe(2));
     expect(calls[1].body).toMatchObject({ message: "근처 병원", lat: 37.1, lon: 127.2 });
+  });
+
+  test("길찾기의 \"AI에게 물어보기\": 챗봇이 열리고 질문이 입력칸에 채워짐 (자동으로 보내지 않음)", () => {
+    const fetchMock = mockFetch(() => ({ json: chatReply() }));
+    const { container } = render(<Chatbot logoSrc="/logo.png" />);
+    act(() => askChatbot("병원까지 이 경로로 고양이를 데려갈 때 주의할 점 알려줘"));
+    expect(container.querySelector(".nj-root")).toHaveClass("is-open");
+    expect(screen.getByRole("textbox")).toHaveValue("병원까지 이 경로로 고양이를 데려갈 때 주의할 점 알려줘");
+    expect(fetchMock.calls).toHaveLength(0);
   });
 
   test("플로팅: 버튼으로 열고 Esc 로 닫힘, 언마운트 시 이벤트 정리", () => {
