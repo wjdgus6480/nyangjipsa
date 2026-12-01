@@ -19,8 +19,8 @@ use crate::{
     cats,
     chat::{
         ChatContext, ChatPlace, ChatRequest, ChatResponse, DISCLAIMER, MAX_MESSAGE_CHARS,
-        WhereBasis, build_price_comparison, ensure_compare_fee, is_where_question,
-        region_of_address, where_reply,
+        WhereBasis, build_price_comparison, ensure_compare_fee, human_health_reply,
+        is_human_health_question, is_where_question, region_of_address, where_reply,
     },
     coordinate::Coordinate,
     error::AppError,
@@ -178,6 +178,27 @@ pub async fn chat(
     // "지금 여기 어디야?" 는 서버가 직접 답함 (Gemini 호출 없음 → 위치 이름이 외부로 나가지 않음).
     // 좌표가 내 위치(허용함)면 가장 가까운 병원 주소(DB)로 시·구·동을, 지도 중심이면
     // 지도 지역 이름과 함께 "실제 위치와 다를 수 있으니 위치 사용을 허용해 달라"고 안내
+    // 사람(보호자 본인·가족) 건강 질문: 냥집사는 고양이만 다루므로 의학 정보 없이 서버가 바로 안내 (Gemini 호출 없음)
+    if is_human_health_question(message) {
+        let reply = human_health_reply();
+        return Ok(Json(ChatResponse {
+            mode: reply.mode,
+            answer: reply.answer,
+            keywords: reply.keywords,
+            question: Some(reply.question).filter(|q| !q.is_empty()),
+            choices: reply.choices,
+            hospitals: None,
+            places: None,
+            price_comparison: None,
+            needs_location: false,
+            fallback: false,
+            question_type: health::QuestionType::Care.as_str(),
+            emergency: false,
+            sources: Vec::new(),
+            disclaimer: DISCLAIMER,
+        }));
+    }
+
     if is_where_question(message) {
         let basis = match location {
             // 좌표는 없어도 지도 지역 이름이 있으면 지도 기준으로 안내

@@ -269,6 +269,121 @@ fn clean_line(s: &str, max: usize) -> Option<String> {
     (!t.is_empty()).then_some(t)
 }
 
+/// 사람(보호자 본인·가족 등)의 건강 질문인지 — 냥집사는 고양이 건강만 다루므로 서버가 Gemini 없이 정중히 안내.
+/// 사람 주어("내가·제가·엄마가…") + 증상이 있고, 고양이·반려동물 이야기나 고양이에게 한 행동("줬어요·먹였어요")이 없을 때만.
+/// 애매하면 false (예: "아이가 밥을 안 먹어요"는 보호자들이 고양이를 '아이'라고 부르므로 고양이로 봄)
+pub fn is_human_health_question(message: &str) -> bool {
+    let m: String = message.chars().filter(|c| !c.is_whitespace()).collect();
+    let person = [
+        "내가",
+        "제가",
+        "나는",
+        "저는",
+        "나도",
+        "저도",
+        "내몸",
+        "제몸",
+        "나요즘",
+        "저요즘",
+        "엄마가",
+        "아빠가",
+        "남편이",
+        "아내가",
+        "와이프가",
+        "할머니",
+        "할아버지",
+        "동생이",
+        "친구가",
+        "사람이",
+        "사람은",
+        "아들이",
+        "딸이",
+    ]
+    .iter()
+    .any(|w| m.contains(w));
+    let symptom = [
+        "아파",
+        "아프",
+        "아픈",
+        "안먹",
+        "못먹",
+        "식욕",
+        "토했",
+        "토해",
+        "토를",
+        "설사",
+        "열이",
+        "기침",
+        "두통",
+        "배가",
+        "머리가",
+        "어지러",
+        "잠을못",
+        "불면",
+        "우울",
+        "피곤",
+        "변비",
+        "생리",
+        "임신",
+        "혈압",
+        "당뇨",
+        "감기",
+        "몸살",
+        "속이",
+        "체했",
+    ]
+    .iter()
+    .any(|w| m.contains(w));
+    let pet = [
+        "고양이",
+        "냥",
+        "야옹",
+        "반려묘",
+        "묘",
+        "애가",
+        "얘가",
+        "아이가",
+        "우리애",
+        "사료",
+        "츄르",
+        "캔",
+        "간식",
+        "줬",
+        "먹였",
+        "먹여",
+        "캣",
+        "펫",
+        "강아지",
+        "동물",
+    ]
+    .iter()
+    .any(|w| m.contains(w));
+    person && symptom && !pet
+}
+
+/// 사람 건강 질문에 대한 서버 답 (Gemini 호출 없음, 의학 정보 없이 고양이 상담으로 안내)
+pub fn human_health_reply() -> LlmReply {
+    let choice = |label: &str, keyword: &str| Choice {
+        label: label.into(),
+        keyword: keyword.into(),
+        kind: "core".into(),
+    };
+    LlmReply {
+        mode: "answer".into(),
+        answer: "냥집사는 고양이 건강만 도와드릴 수 있어요. 사람의 건강은 가까운 병원이나 의사 선생님께 꼭 상담해 주세요. 고양이에 대해 궁금한 점이 있으면 편하게 물어봐 주세요.".into(),
+        keywords: vec![],
+        question: "고양이에 대해 궁금한 점이 있으신가요?".into(),
+        choices: vec![
+            choice("고양이가 밥을 안 먹어요", "식욕 부진"),
+            choice("고양이가 토를 해요", "구토"),
+            choice("근처 동물병원을 찾고 싶어요", "병원 찾기"),
+        ],
+        search_hospitals: false,
+        search_places: vec![],
+        compare_fee: String::new(),
+    }
+}
+
 /// "지금 여기 어디야?", "무슨 동이야?" 처럼 지금 위치를 묻는 질문인지 (서버가 Gemini 없이 직접 답함).
 /// "어디 아파요", "어디로 가야 해요", "어디 병원이 가까워요" 같은 질문은 해당하지 않음
 pub fn is_where_question(message: &str) -> bool {
@@ -930,6 +1045,36 @@ mod tests {
             area: None,
             location_basis: None,
         }
+    }
+
+    #[test]
+    fn human_health_questions_are_detected() {
+        for q in [
+            "내가 밥을 잘 안 먹는데 도와줘",
+            "제가 요즘 머리가 아파요",
+            "저는 요즘 우울해요",
+            "엄마가 기침을 계속 해요",
+            "나 요즘 잠을 못 자",
+        ] {
+            assert!(is_human_health_question(q), "{q}");
+        }
+        for q in [
+            "고양이가 밥을 안 먹어요",
+            "아이가 밥을 안 먹어요",
+            "제가 밥을 줬는데 안 먹어요",
+            "제가 사료를 바꿨는데 토해요",
+            "내가 키우는 냥이가 설사를 해요",
+            "우리 애가 아파요",
+            "근처 병원 알려줘",
+        ] {
+            assert!(!is_human_health_question(q), "{q}");
+        }
+        let r = human_health_reply();
+        assert!(
+            r.answer
+                .starts_with("냥집사는 고양이 건강만 도와드릴 수 있어요")
+        );
+        assert!(!r.search_hospitals);
     }
 
     #[test]

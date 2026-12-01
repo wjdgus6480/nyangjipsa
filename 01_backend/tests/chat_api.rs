@@ -782,3 +782,29 @@ async fn where_am_i_is_answered_by_server_without_gemini(pool: PgPool) {
     assert_eq!(mock.calls.load(Ordering::SeqCst), 1);
     assert!(!mock.last_body.lock().unwrap().contains("범천동"));
 }
+
+#[sqlx::test]
+async fn human_health_question_is_declined_without_gemini(pool: PgPool) {
+    seed_health(&pool).await;
+    let (url, mock) = start_mock(200, &llm_json(true)).await;
+    let router = chat_app(pool.clone(), &url, 10, 10);
+    let (status, j) = post_chat(
+        &router,
+        json!({ "message": "내가 밥을 잘 안 먹는데 도와줘" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        j["answer"]
+            .as_str()
+            .unwrap()
+            .starts_with("냥집사는 고양이 건강만 도와드릴 수 있어요")
+    );
+    // 의학 정보·근거 출처·병원 목록 없이
+    assert!(j.get("sources").is_none() || j["sources"].as_array().unwrap().is_empty());
+    assert!(j["hospitals"].is_null());
+    assert_eq!(mock.calls.load(Ordering::SeqCst), 0);
+    // 고양이 질문은 그대로 Gemini 로
+    let _ = post_chat(&router, json!({ "message": "고양이가 밥을 잘 안 먹어요" })).await;
+    assert_eq!(mock.calls.load(Ordering::SeqCst), 1);
+}
