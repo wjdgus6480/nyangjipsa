@@ -14,7 +14,6 @@
 .site .art-legend span { display: inline-flex; align-items: center; gap: 6px; }
 
 /* 말풍선 (기능 사용법 그림) */
-.site .art-phone .shot-chat__me { margin: 0; padding: 9px 12px; border-radius: 14px; font-size: .84rem; line-height: 1.45; max-width: 88%; align-self: flex-end; background: var(--sky); color: var(--navy); border-top-right-radius: 4px; }
 
 /* ===== 기능 사용법 탭 ===== */
 .site .usage { max-width: 1040px; margin: 0 auto; }
@@ -36,12 +35,6 @@
 
 /* 탭별 그림 */
 .site .usage__art { display: flex; justify-content: center; }
-.site .art-phone { width: 100%; max-width: 250px; box-sizing: border-box; border: 8px solid var(--navy); border-radius: 30px; background: linear-gradient(var(--white), var(--gray-50)); padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: .8rem; }
-.site .art-phone__top { display: flex; justify-content: space-between; align-items: center; font-weight: 800; color: var(--navy); border-bottom: 1px solid var(--gray-200); padding-bottom: 8px; }
-.site .art-phone__top span { font-weight: 700; font-size: .7rem; border: 1px solid var(--sky); background: var(--sky-soft); padding: 2px 8px; border-radius: 999px; }
-.site .art-phone__bot { background: var(--white); border: 1px solid var(--gray-200); border-radius: 14px; border-top-left-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 5px; }
-.site .art-phone__bot > b { color: var(--navy); font-size: .78rem; }
-.site .art-phone__input { border: 1.5px solid var(--gray-200); border-radius: 999px; padding: 7px 12px; color: var(--gray-500); }
 .site .art-map { width: 100%; max-width: 340px; }
 .site .art-map__chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
 .site .art-map__chips span { font-size: .74rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--gray-200); background: var(--white); color: var(--navy); }
@@ -180,3 +173,8 @@
   .site .seal__emblem { width: 160px; height: 160px; }
   .site .seal { gap: 18px; padding: 28px 18px 24px; }
 }
+
+/* 기능 사용법 · AI 건강 상담: 실제 상담창 캡처 (아래쪽은 이어지는 느낌으로 흐리게) */
+.site .art-real { margin: 0; width: 100%; max-width: 300px; }
+.site .art-real img { display: block; width: 100%; height: auto; border-radius: 22px 22px 0 0; filter: drop-shadow(0 10px 24px rgba(20, 54, 90, .16));
+  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent); mask-image: linear-gradient(to bottom, #000 82%, transparent); }
