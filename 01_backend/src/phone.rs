@@ -27,9 +27,31 @@ const SEARCH_RADIUS_M: u32 = EXACT_MAX_DISTANCE_M;
 /// 요청 사이 간격 (카카오에 부담 주지 않게)
 const PAUSE: Duration = Duration::from_millis(80);
 
-/// 이름 비교용: 띄어쓰기·기호·공통 낱말을 뺀 핵심 이름
+/// 괄호 안 설명을 뺀 이름: "중원 동물병원(출장진료 전문)" → "중원 동물병원".
+/// 카카오 검색어와 이름 비교에 씀 (괄호: () （） [] 「」 『』 <>)
+pub fn strip_brackets(name: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0usize;
+    for c in name.chars() {
+        match c {
+            '(' | '（' | '[' | '「' | '『' | '<' => depth += 1,
+            ')' | '）' | ']' | '」' | '』' | '>' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let t = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    // 괄호만 남는 이름이면 원래 이름 그대로
+    if t.is_empty() {
+        name.trim().to_string()
+    } else {
+        t
+    }
+}
+
+/// 이름 비교용: 괄호 설명·띄어쓰기·기호·공통 낱말을 뺀 핵심 이름
 pub fn core_name(name: &str) -> String {
-    let mut s: String = name
+    let mut s: String = strip_brackets(name)
         .to_lowercase()
         .chars()
         .filter(|c| c.is_alphanumeric())
@@ -119,21 +141,28 @@ macro_rules! target_where {
     () => {
         "business_status LIKE '영업%'
       AND (phone IS NULL OR btrim(phone) = '')
-      AND (phone_lookup_at IS NULL OR phone_lookup_at < now() - interval '30 days')"
+      AND ($2 OR phone_lookup_at IS NULL OR phone_lookup_at < now() - interval '30 days')"
     };
 }
 
 /// 번호를 찾아볼 영업 중 동물병원 수 (번호 없음, 최근 30일 안에 못 찾은 곳 제외)
 pub async fn count_missing(pool: &PgPool) -> Result<i64, sqlx::Error> {
+    count_missing_with(pool, false).await
+}
+
+/// `retry` 면 최근 30일 안에 못 찾은 곳도 포함 (기준을 바꿔 다시 찾을 때)
+pub async fn count_missing_with(pool: &PgPool, retry: bool) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(concat!(
-        "SELECT count(*) FROM hospitals WHERE ",
+        "SELECT count(*) FROM hospitals WHERE $1::int = 1 AND ",
         target_where!()
     ))
+    .bind(1i32)
+    .bind(retry)
     .fetch_one(pool)
     .await
 }
 
-async fn targets(pool: &PgPool, limit: i64) -> Result<Vec<Target>, sqlx::Error> {
+async fn targets(pool: &PgPool, limit: i64, retry: bool) -> Result<Vec<Target>, sqlx::Error> {
     sqlx::query_as(concat!(
         "SELECT id, name, ST_X(location::geometry) AS lon, ST_Y(location::geometry) AS lat
          FROM hospitals WHERE ",
@@ -141,6 +170,7 @@ async fn targets(pool: &PgPool, limit: i64) -> Result<Vec<Target>, sqlx::Error> 
         " ORDER BY id LIMIT $1"
     ))
     .bind(limit)
+    .bind(retry)
     .fetch_all(pool)
     .await
 }
@@ -153,11 +183,12 @@ pub async fn preview(
     pool: &PgPool,
     geocoder: &Geocoder,
     limit: i64,
+    retry: bool,
 ) -> anyhow::Result<Vec<Preview>> {
     let mut out = Vec::new();
-    for t in targets(pool, limit).await? {
+    for t in targets(pool, limit, retry).await? {
         let docs = geocoder
-            .keyword_near(&t.name, t.lon, t.lat, SEARCH_RADIUS_M)
+            .keyword_near(&strip_brackets(&t.name), t.lon, t.lat, SEARCH_RADIUS_M)
             .await?;
         let names = docs
             .iter()
@@ -186,11 +217,21 @@ pub async fn fill_missing_hospital_phones(
     geocoder: &Geocoder,
     limit: i64,
 ) -> anyhow::Result<PhoneStats> {
+    fill_with(pool, geocoder, limit, false).await
+}
+
+/// `retry` 면 최근 30일 안에 못 찾은 곳도 다시 찾음
+pub async fn fill_with(
+    pool: &PgPool,
+    geocoder: &Geocoder,
+    limit: i64,
+    retry: bool,
+) -> anyhow::Result<PhoneStats> {
     let mut stats = PhoneStats::default();
-    for t in targets(pool, limit).await? {
+    for t in targets(pool, limit, retry).await? {
         stats.tried += 1;
         match geocoder
-            .keyword_near(&t.name, t.lon, t.lat, SEARCH_RADIUS_M)
+            .keyword_near(&strip_brackets(&t.name), t.lon, t.lat, SEARCH_RADIUS_M)
             .await
         {
             Ok(docs) => match pick_phone(&t.name, &docs) {
@@ -324,6 +365,32 @@ mod tests {
             )
             .as_deref(),
             Some("02-511-7522")
+        );
+    }
+
+    #[test]
+    fn brackets_are_ignored_in_names() {
+        assert_eq!(
+            strip_brackets("중원 동물병원(출장진료 전문)"),
+            "중원 동물병원"
+        );
+        assert_eq!(
+            strip_brackets("경기남부동물병원「산업동물 출장진료 전문」"),
+            "경기남부동물병원"
+        );
+        assert_eq!(
+            strip_brackets("제이동물의료센터(J동물의료센터)"),
+            "제이동물의료센터"
+        );
+        assert_eq!(strip_brackets("(주)"), "(주)");
+        assert_eq!(core_name("성심동물병원(출장진료전문)"), "성심");
+        assert_eq!(
+            pick_phone(
+                "중원 동물병원(출장진료 전문)",
+                &[doc("중원동물병원", "031-123-4567", "20", VET)]
+            )
+            .as_deref(),
+            Some("031-123-4567")
         );
     }
 
