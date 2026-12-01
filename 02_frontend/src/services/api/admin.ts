@@ -42,8 +42,8 @@ export const getPublications = (signal?: AbortSignal) => request<PublicationList
 export const createPublication = (body: NewPublication) =>
   request<{ id: number; code: string; tracking_url: string }>("/api/admin/content/publications", { method: "POST", body });
 
-/** PATCH /api/admin/content/publications/{id} — 게시물 주소·메모 고치기 */
-export const updatePublication = (id: number, body: { post_url?: string; memo?: string }) =>
+/** PATCH /api/admin/content/publications/{id} — 발행 기록 고치기 (모든 칸을 다시 보냄, 빈 문자열 = 지우기. 추적 코드·클릭·성과는 그대로) */
+export const updatePublication = (id: number, body: NewPublication) =>
   request<{ ok: true }>(`/api/admin/content/publications/${id}`, { method: "PATCH", body });
 
 /** DELETE /api/admin/content/publications/{id} — 잘못 적은 기록 지우기 */

@@ -694,10 +694,21 @@ export interface Publication {
   metrics: PublicationMetric[];
 }
 
+/** 채널 프로필에 상시로 거는 추적 링크 (인스타그램 프로필 링크는 하나뿐이라 채널 단위로 집계) */
+export interface ProfileLink {
+  id: number;
+  channel: PublishChannel;
+  code: string;
+  landing_path: string;
+  clicks_total: number;
+  tracking_url: string;
+}
+
 export interface PublicationList {
   /** 한국 기준 오늘 (YYYY-MM-DD) */
   today: string;
   items: Publication[];
+  profile_links: ProfileLink[];
   /** 최근 120일 추적 링크 클릭 (한국 날짜별) */
   clicks_daily: { publication_id: number; day: string; clicks: number }[];
 }

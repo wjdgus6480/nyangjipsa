@@ -85,14 +85,20 @@ function step5_buildContent() {
 
   const out = [];
   let calls = 0;
+  let done = 0;
   const skipped = [];
+  // 같은 키워드·형식 초안을 최근에 만들었으면 다시 만들지 않음 (중복 방지 → 다음 키워드로 넘어감)
+  const recent = recentDrafts_(sh, Math.max(0, settingNum_('같은 초안 다시 만들기(일)', 30)));
   selectedKeywords_().forEach(k => {
-    if (out.length && out.length / formats.length >= limit) return;
+    if (done >= limit) return;
     if (k.risk === 'C') { skipped.push(k.keyword + '(C등급)'); return; }
     const ev = evidence[k.keyword] || [];
     if (k.risk === 'B' && !ev.length) { skipped.push(k.keyword + '(근거자료 없음)'); return; }
+    const todo = formats.filter(f => !recent[k.keyword + '|' + f]);
+    if (!todo.length) { skipped.push(k.keyword + '(최근에 만듦)'); return; }
+    done++;
 
-    formats.forEach(f => {
+    todo.forEach(f => {
       if (calls >= CONTENT_MAX_CALLS) return;
       calls++;
       const prompt = buildNyangPrompt_(k, f, intro, site, ev, questions[k.keyword] || [], tone);
@@ -117,6 +123,20 @@ function step5_buildContent() {
     sh.setColumnWidth(6, 560);
   }
   toast_('콘텐츠 ' + out.length + '건 추가 (검수 대기)' + (skipped.length ? ' · 건너뜀: ' + skipped.join(', ') : ''));
+}
+
+/** '5_냥집사콘텐츠' 에서 최근 days 일 안에 만든 초안 → { "키워드|형식": true } (생성 실패·보류는 다시 만들 수 있게 뺌) */
+function recentDrafts_(sh, days) {
+  const map = {};
+  if (!days || sh.getLastRow() < 2) return map;
+  const since = new Date().getTime() - days * 86400000;
+  sh.getRange(2, 1, sh.getLastRow() - 1, CONTENT_HEADER.length).getValues().forEach(r => {
+    const t = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime();
+    const status = String(r[7]).trim();
+    if (!isFinite(t) || t < since || status === '생성 실패' || status === '보류') return;
+    map[String(r[1]).trim() + '|' + String(r[4]).trim()] = true;
+  });
+  return map;
 }
 
 /** '근거자료' 탭 → { 키워드: [{source, url, excerpt}] } (발췌문이 있는 행만) */

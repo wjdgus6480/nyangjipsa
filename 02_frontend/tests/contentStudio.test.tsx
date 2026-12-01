@@ -86,7 +86,7 @@ const sheet = (name: string): AdminSheet => ({
 
 type Reply = { status?: number; json: unknown };
 
-const EMPTY_PUBS = { today: "2026-12-01", items: [], clicks_daily: [] };
+const EMPTY_PUBS = { today: "2026-12-01", items: [], profile_links: [], clicks_daily: [] };
 
 function login(handler: (url: URL) => Reply | Promise<Reply> = (url) => ({ json: sheet(url.searchParams.get("name") || "") })) {
   document.cookie = "nj_auth=1; Path=/";

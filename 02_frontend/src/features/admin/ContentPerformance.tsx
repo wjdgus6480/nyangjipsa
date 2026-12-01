@@ -2,16 +2,18 @@
 // 시트(GAS)는 읽기 전용이라 발행·성과 기록은 냥집사 DB(/api/admin/content/publications)에 저장합니다.
 // 인스타그램 게시물 숫자는 인사이트를 보고 "그날까지의 누적값"으로 입력합니다 (Instagram API 자동 수집은 비즈니스 계정·Meta 앱 승인 후).
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { createPublication, deletePublication, getPublications, savePublicationMetrics } from "../../services/api/admin";
+import { createPublication, deletePublication, getPublications, savePublicationMetrics, updatePublication } from "../../services/api/admin";
 import { isAbortError } from "../../services/api/client";
 import type { MetricInput, NewPublication, Publication, PublicationList, PublishChannel, PublishFormat } from "../../types/api";
 import { Card, Segmented } from "./adminUi";
 import { BarChart } from "./charts";
 import { parseReport } from "./contentStudioParse";
 import {
+  CHANNEL_FORMATS,
   CHANNEL_LABELS,
   CHECKPOINTS,
-  FORMAT_OPTIONS,
+  channelFor,
+  formatName,
   METRIC_KEYS,
   METRIC_LABELS,
   PERIODS,
@@ -60,17 +62,46 @@ function CheckpointCell({ st }: { st: CheckpointState }) {
 
 /* ---------------- 발행 기록 추가 ---------------- */
 
-function PublishForm({ today, draft, onSaved }: { today: string; draft: PublishDraft | null; onSaved: (msg: string) => void }) {
-  const [f, setF] = useState({
-    published_on: today,
-    channel: "instagram" as PublishChannel,
-    format: (draft?.format ?? "릴스") as PublishFormat,
-    keyword: draft?.keyword ?? "",
-    content_row: draft ? String(draft.contentRow) : "",
-    post_url: "",
-    landing_path: "/map",
-    memo: "",
-  });
+function PublishForm({
+  today,
+  draft,
+  editing,
+  onSaved,
+  onCancel,
+}: {
+  today: string;
+  draft: PublishDraft | null;
+  /** 고칠 기록 (없으면 새 기록) */
+  editing: Publication | null;
+  onSaved: (msg: string) => void;
+  onCancel: () => void;
+}) {
+  const [f, setF] = useState(() =>
+    editing
+      ? {
+          published_on: editing.published_on,
+          channel: editing.channel,
+          format: editing.format,
+          keyword: editing.keyword,
+          content_row: editing.content_row ? String(editing.content_row) : "",
+          post_url: editing.post_url ?? "",
+          landing_path: editing.landing_path,
+          memo: editing.memo ?? "",
+        }
+      : {
+          published_on: today,
+          channel: channelFor(draft?.format ?? "릴스"),
+          format: (draft?.format ?? "릴스") as PublishFormat,
+          keyword: draft?.keyword ?? "",
+          content_row: draft ? String(draft.contentRow) : "",
+          post_url: "",
+          landing_path: "/map",
+          memo: "",
+        },
+  );
+  // 채널을 바꾸면 그 채널에 맞는 형식으로
+  const setChannel = (channel: PublishChannel) =>
+    setF((x) => ({ ...x, channel, format: CHANNEL_FORMATS[channel].includes(x.format) ? x.format : CHANNEL_FORMATS[channel][0] }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -86,15 +117,21 @@ function PublishForm({ today, draft, onSaved }: { today: string; draft: PublishD
       format: f.format,
       keyword: f.keyword.trim(),
       ...(row ? { content_row: row } : {}),
-      ...(f.post_url.trim() ? { post_url: f.post_url.trim() } : {}),
+      // 고칠 때는 빈칸도 보내야 지워짐
+      ...(editing || f.post_url.trim() ? { post_url: f.post_url.trim() } : {}),
       landing_path: f.landing_path,
-      ...(f.memo.trim() ? { memo: f.memo.trim() } : {}),
+      ...(editing || f.memo.trim() ? { memo: f.memo.trim() } : {}),
     };
     setBusy(true);
     try {
-      const r = await createPublication(body);
-      onSaved(`발행 기록을 저장했어요. 추적 링크: ${r.tracking_url}`);
-      setF((x) => ({ ...x, keyword: "", content_row: "", post_url: "", memo: "" }));
+      if (editing) {
+        await updatePublication(editing.id, body);
+        onSaved(`${f.keyword.trim()} ${formatName(f.format)} 기록을 고쳤어요. 추적 링크는 그대로예요.`);
+      } else {
+        const r = await createPublication(body);
+        onSaved(`발행 기록을 저장했어요. 게시물 추적 링크: ${r.tracking_url}`);
+        setF((x) => ({ ...x, keyword: "", content_row: "", post_url: "", memo: "" }));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "저장하지 못했어요");
     } finally {
@@ -103,14 +140,14 @@ function PublishForm({ today, draft, onSaved }: { today: string; draft: PublishD
   };
 
   return (
-    <form className="adm-form" onSubmit={(e) => void submit(e)} aria-label="발행 기록 추가">
+    <form className="adm-form" onSubmit={(e) => void submit(e)} aria-label={editing ? "발행 기록 수정" : "발행 기록 추가"}>
       <label>
         발행일
         <input type="date" className="adm-select" value={f.published_on} max={today} onChange={set("published_on")} required />
       </label>
       <label>
         채널
-        <select className="adm-select" value={f.channel} onChange={set("channel")}>
+        <select className="adm-select" value={f.channel} onChange={(e) => setChannel(e.target.value as PublishChannel)}>
           {(Object.keys(CHANNEL_LABELS) as PublishChannel[]).map((c) => (
             <option key={c} value={c}>
               {CHANNEL_LABELS[c]}
@@ -121,9 +158,9 @@ function PublishForm({ today, draft, onSaved }: { today: string; draft: PublishD
       <label>
         형식
         <select className="adm-select" value={f.format} onChange={set("format")}>
-          {FORMAT_OPTIONS.map((x) => (
+          {CHANNEL_FORMATS[f.channel].map((x) => (
             <option key={x} value={x}>
-              {x === "블로그" ? "블로그 포스팅" : x}
+              {formatName(x)}
             </option>
           ))}
         </select>
@@ -138,7 +175,13 @@ function PublishForm({ today, draft, onSaved }: { today: string; draft: PublishD
       </label>
       <label className="is-wide">
         게시물 주소
-        <input className="adm-select" type="url" value={f.post_url} onChange={set("post_url")} placeholder="https://www.instagram.com/reel/…" />
+        <input
+          className="adm-select"
+          type="url"
+          value={f.post_url}
+          onChange={set("post_url")}
+          placeholder={f.channel === "blog" ? "https://blog.naver.com/…" : "https://www.instagram.com/reel/…"}
+        />
       </label>
       <label>
         링크로 보낼 화면
@@ -158,8 +201,11 @@ function PublishForm({ today, draft, onSaved }: { today: string; draft: PublishD
             {error}
           </p>
         )}
+        <button type="button" className="adm-btn adm-btn--ghost" onClick={onCancel}>
+          취소
+        </button>
         <button type="submit" className="adm-btn" disabled={busy}>
-          {busy ? "저장 중…" : "발행 기록 저장 + 추적 링크 만들기"}
+          {busy ? "저장 중…" : editing ? "수정 저장" : "발행 기록 저장 + 추적 링크 만들기"}
         </button>
       </div>
     </form>
@@ -248,8 +294,14 @@ export function ContentPerformance({
   const [period, setPeriod] = useState<PeriodKey>("7");
   const [editing, setEditing] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
-  // 콘텐츠 카드에서 "발행 기록하기"로 오면 입력칸을 바로 펼침
-  const formOpen = showForm || !!draft;
+  const [editPub, setEditPub] = useState<Publication | null>(null);
+  // 콘텐츠 카드에서 "발행 기록하기"로 오거나 [수정]을 누르면 입력칸을 바로 펼침
+  const formOpen = showForm || !!draft || !!editPub;
+  const closeForm = () => {
+    setShowForm(false);
+    setEditPub(null);
+    onDraftUsed();
+  };
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -268,8 +320,7 @@ export function ContentPerformance({
   const saved = (msg: string) => {
     setNotice(msg);
     setEditing(null);
-    setShowForm(false);
-    onDraftUsed();
+    closeForm();
     setReload((n) => n + 1);
   };
 
@@ -298,10 +349,7 @@ export function ContentPerformance({
           <button
             type="button"
             className="adm-btn"
-            onClick={() => {
-              if (formOpen) onDraftUsed();
-              setShowForm(!formOpen);
-            }}
+            onClick={() => (formOpen ? closeForm() : setShowForm(true))}
             aria-expanded={formOpen}
           >
             {formOpen ? "입력 닫기" : "+ 발행 기록 추가"}
@@ -324,8 +372,43 @@ export function ContentPerformance({
       )}
 
       {formOpen && data && (
-        <Card title="발행 기록 추가" desc="발행한 콘텐츠를 적으면 추적 링크가 만들어져요. 이 링크를 인스타그램 프로필 링크·스토리 링크 스티커·광고 버튼에 넣으면 클릭이 자동으로 쌓여요.">
-          <PublishForm key={draft ? `${draft.keyword}-${draft.contentRow}` : "new"} today={data.today} draft={draft} onSaved={saved} />
+        <Card
+          title={editPub ? "발행 기록 수정" : "발행 기록 추가"}
+          desc={
+            editPub
+              ? "날짜·채널·형식·키워드·주소·메모를 고칠 수 있어요. 추적 링크와 쌓인 클릭·성과는 그대로예요."
+              : "인스타그램 = 카드뉴스·릴스, 네이버 블로그 = 블로그 포스팅. 저장하면 게시물 추적 링크(UTM 자동 포함)가 만들어져요."
+          }
+        >
+          <PublishForm
+            key={editPub ? `edit-${editPub.id}` : draft ? `${draft.keyword}-${draft.contentRow}` : "new"}
+            today={data.today}
+            draft={draft}
+            editing={editPub}
+            onSaved={saved}
+            onCancel={closeForm}
+          />
+        </Card>
+      )}
+
+      {data && data.profile_links.length > 0 && (
+        <Card title="인스타그램 프로필 링크 (통합)" desc="프로필 편집 › 링크에 한 번만 넣어 두세요. 게시물마다 바꾸지 않아요 — 릴스·카드뉴스를 보고 프로필로 온 클릭이 여기에 모여요.">
+          <ul className="adm-profile-links">
+            {data.profile_links.map((l) => (
+              <li key={l.id}>
+                <code>{l.tracking_url}</code>
+                <button type="button" className="adm-btn adm-btn--sm" onClick={() => copy(`profile-${l.id}`, l.tracking_url)}>
+                  {copyLabel(`profile-${l.id}`, "프로필 링크 복사")}
+                </button>
+                <span>
+                  누적 클릭 <b>{l.clicks_total.toLocaleString("ko-KR")}</b>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="adm-foot">
+            누르면 지도(진료비) 화면으로 가고, 성장 분석(Amplitude)에는 utm_source=instagram · utm_medium=profile 로 보여요. 게시물별 링크는 스토리 링크 스티커·광고 버튼·블로그 본문용이에요.
+          </p>
         </Card>
       )}
 
@@ -389,7 +472,7 @@ export function ContentPerformance({
                       <tr key={p.id}>
                         <td>{p.published_on}</td>
                         <td>
-                          {CHANNEL_LABELS[p.channel]} · {p.format}
+                          {CHANNEL_LABELS[p.channel]} · {formatName(p.format)}
                         </td>
                         <td>
                           {p.post_url ? (
@@ -411,13 +494,29 @@ export function ContentPerformance({
                         </td>
                         <td>{p.clicks_total.toLocaleString("ko-KR")}</td>
                         <td>
-                          <button type="button" className="adm-btn adm-btn--sm adm-btn--ghost" onClick={() => copy(key, p.tracking_url)} title={p.tracking_url}>
-                            {copyLabel(key, "링크 복사")}
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn--sm adm-btn--ghost"
+                            onClick={() => copy(key, p.tracking_url)}
+                            title={`${p.tracking_url} — ${p.channel === "instagram" ? "스토리 링크 스티커·광고 버튼에 넣는 이 게시물 전용 링크" : "글 본문에 넣는 이 게시물 전용 링크"}`}
+                          >
+                            {copyLabel(key, p.channel === "instagram" ? "스토리·광고용" : "본문용 링크")}
                           </button>
                         </td>
                         <td className="adm-perf__row-actions">
                           <button type="button" className="adm-btn adm-btn--sm" onClick={() => setEditing(editing === p.id ? null : p.id)} aria-expanded={editing === p.id}>
                             성과 입력
+                          </button>
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn--sm adm-btn--ghost"
+                            onClick={() => {
+                              setEditPub(p);
+                              window.scrollTo?.({ top: 0, behavior: "smooth" });
+                            }}
+                            aria-label={`${p.keyword} ${p.format} 기록 수정`}
+                          >
+                            수정
                           </button>
                           <button type="button" className="adm-btn adm-btn--sm adm-btn--ghost" onClick={() => void remove(p)} aria-label={`${p.keyword} ${p.format} 기록 지우기`}>
                             지우기
@@ -466,16 +565,22 @@ export function ContentPerformance({
         </Card>
       )}
 
-      <Card title="릴스·게시물에서 바로 누르게 하려면" desc="인스타그램은 게시물 본문·릴스 자막의 주소를 누를 수 없게 막아 둡니다. 아래 자리에 '추적 링크'를 넣으세요.">
+      <Card
+        title="릴스·게시물에서 바로 누르게 하려면"
+        desc="인스타그램은 게시물 본문·릴스 자막의 주소를 누를 수 없게 막아 둡니다. 아래 자리에 '추적 링크'를 넣으세요. 추적 링크는 UTM 을 자동으로 붙여 주는 짧은 주소라 UTM 을 따로 만들 필요가 없어요."
+      >
         <ol className="adm-howto">
           <li>
-            <b>프로필 링크</b> — 프로필 편집 › 링크 추가에 추적 링크. 릴스 자막·캡션 끝에 "👉 프로필 링크에서 우리 동네 진료비 확인" (GAS 콘텐츠 초안에 이 문구가 들어가요)
+            <b>프로필 링크</b> — 위 <b>인스타그램 프로필 링크(통합)</b>를 프로필 편집 › 링크에 한 번만. 릴스 자막·캡션 끝에 "👉 프로필 링크에서 우리 동네 진료비 확인" (GAS 콘텐츠 초안에 이 문구가 들어가요)
           </li>
           <li>
-            <b>스토리 링크 스티커</b> — 릴스를 스토리로 공유 › 스티커 › 링크 › 추적 링크. 스토리에서는 바로 눌러요 (24시간, 하이라이트에 고정하면 계속)
+            <b>스토리 링크 스티커</b> — 릴스를 스토리로 공유 › 스티커 › 링크 › 그 게시물의 [스토리·광고용] 링크. 스토리에서는 바로 눌러요 (24시간, 하이라이트에 고정하면 계속)
           </li>
           <li>
-            <b>광고(홍보하기) 버튼</b> — 게시물 › 홍보하기 › 목표 "웹사이트 방문" › 추적 링크 + 버튼 "더 알아보기". 광고로 본 사람은 영상 아래 버튼을 바로 눌러요
+            <b>광고(홍보하기) 버튼</b> — 게시물 › 홍보하기 › 목표 "웹사이트 방문" › 그 게시물의 [스토리·광고용] 링크 + 버튼 "더 알아보기". 광고로 본 사람은 영상 아래 버튼을 바로 눌러요
+          </li>
+          <li>
+            <b>네이버 블로그</b> — 블로그 글은 링크를 바로 누를 수 있어요. 글 마지막 안내 문장에 그 글의 [본문용 링크]를 넣으세요
           </li>
           <li>
             <b>댓글·DM 자동 응답</b> — "진료비" 댓글을 남기면 DM 으로 링크 보내기 (인스타그램 자동 응답 또는 Meta 인증 도구, 프로페셔널 계정 필요)

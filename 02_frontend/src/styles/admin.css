@@ -477,3 +477,11 @@
   .adm-history .adm-select { flex: 1; }
 }
 .adm-more { margin: 10px 0 0; }
+.adm-profile-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.adm-profile-links li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; }
+.adm-profile-links code { padding: 6px 10px; border-radius: 8px; background: var(--gray-50); border: 1px solid var(--adm-line); font-size: 13px; word-break: break-all; }
+.adm-ccard__older { display: grid; gap: 8px; }
+.adm-ccard__older > .adm-btn { justify-self: start; }
+.adm-ccard__old { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--adm-line); border-radius: 10px; }
+.adm-ccard__old p { margin: 0; font-size: 12px; }
+.adm-ccard__old .adm-btn { justify-self: start; }
