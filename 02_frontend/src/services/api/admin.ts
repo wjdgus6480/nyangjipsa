@@ -7,6 +7,7 @@ import type {
   AdminMemberList,
   AdminSheet,
   AnalysisJob,
+  GenerateJob,
   MetricInput,
   NewPublication,
   PublicationList,
@@ -34,6 +35,17 @@ export const startAnalysis = () => request<AnalysisJob>("/api/admin/content/anal
 
 /** GET /api/admin/content/analysis — 분석 진행 상태 */
 export const getAnalysisStatus = (signal?: AbortSignal) => request<AnalysisJob>("/api/admin/content/analysis", { signal });
+
+/** POST /api/admin/content/generate — 콘텐츠 제작하기 (고른 키워드 1~5개 × 형식, 뒤에서 실행) */
+export const startGenerate = (body: { keywords: string[]; formats: string[]; force: boolean }) =>
+  request<GenerateJob>("/api/admin/content/generate", { method: "POST", body });
+
+/** GET /api/admin/content/generate — 콘텐츠 만들기 진행 상태 */
+export const getGenerateStatus = (signal?: AbortSignal) => request<GenerateJob>("/api/admin/content/generate", { signal });
+
+/** POST /api/admin/content/drafts/status — 초안 삭제(숨김)·되살리기. 행의 키워드가 다르면 409 */
+export const setDraftStatus = (body: { row: number; keyword: string; status: "삭제" | "검수 대기" }) =>
+  request<{ ok: true }>("/api/admin/content/drafts/status", { method: "POST", body });
 
 /** GET /api/admin/content/snapshots — 분석 탭(1~4)의 이력 날짜 목록 (최신순) */
 export const getSheetSnapshots = (name: string, signal?: AbortSignal) =>

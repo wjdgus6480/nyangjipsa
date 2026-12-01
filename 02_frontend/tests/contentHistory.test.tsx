@@ -98,6 +98,11 @@ function login(opts: { snaps?: SheetSnapshot[]; live?: { rows: string[][]; snaps
     if (p === "/api/admin/content/snapshots/1") return { json: { sheet: { name: "2_관심도분석", total_rows: 6, total_cols: 13, rows: OLD, truncated: false }, fetched_at: S1.captured_at, snapshot: S1 } };
     if (p === "/api/admin/content/publications" && init?.method === "POST") return { status: 201, json: { id: 7, code: "zz23abcd", tracking_url: "http://localhost:5173/go/zz23abcd" } };
     if (p === "/api/admin/content/publications/1" && init?.method === "PATCH") return { json: { ok: true } };
+    if (p === "/api/admin/content/generate")
+      return init?.method === "POST"
+        ? { status: 202, json: { running: true, keywords: JSON.parse(String(init.body)).keywords, started_at: "x", finished_at: null, ok: null, message: null, made: null, skipped: [] } }
+        : { json: { running: false, keywords: [], started_at: null, finished_at: null, ok: null, message: null, made: null, skipped: [] } };
+    if (p === "/api/admin/content/drafts/status") return { json: { ok: true } };
     if (p === "/api/admin/content/analysis")
       return init?.method === "POST"
         ? { status: 202, json: { running: true, started_at: "2026-12-01T03:00:00Z", finished_at: null, ok: null, message: null, changed_tabs: null } }
@@ -252,6 +257,41 @@ describe("지금 분석하기", () => {
     expect(await screen.findByRole("button", { name: "분석 중…" })).toBeDisabled();
     expect(screen.getByText(/분석 중이에요 — 키워드 조사 → 관심도/)).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.url === "/api/admin/content/analysis")).toBe(true);
+  });
+});
+
+describe("콘텐츠 제작하기", () => {
+  test("관심도 TOP 5 에서 키워드를 골라 만들기, 초안 삭제(숨김)", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { calls } = login({});
+    at("/admin/content");
+    await screen.findByRole("region", { name: "관심도 요약" });
+    fireEvent.click(screen.getByRole("radio", { name: "콘텐츠 제작 결과" }));
+    fireEvent.click(await screen.findByRole("button", { name: /콘텐츠 제작하기/ }));
+    const panel = screen.getByRole("region", { name: "콘텐츠 제작하기" });
+    // 관심도 순위 (NEW: 설사 1위, 종합백신 2위, 신부전 3위) + 키워드별 기존 초안 수
+    const boxes = within(panel).getAllByRole("checkbox", { name: /위/ });
+    expect(boxes).toHaveLength(3);
+    expect(panel).toHaveTextContent("1위고양이 설사");
+    expect(panel).toHaveTextContent("초안 2건 있음"); // 같은 키워드 초안 2건 (이전 초안 포함)
+    const make = within(panel).getByRole("button", { name: "0개 키워드로 만들기" });
+    expect(make).toBeDisabled();
+    // 1위가 아닌 2·3위를 골라 만들기, 형식은 릴스만
+    fireEvent.click(within(panel).getByRole("checkbox", { name: /2위/ }));
+    fireEvent.click(within(panel).getByRole("checkbox", { name: /3위/ }));
+    for (const f of ["카드뉴스", "FAQ", "블로그 포스팅"]) fireEvent.click(within(panel).getByRole("checkbox", { name: f }));
+    expect(panel).toHaveTextContent("AI 호출 2회");
+    fireEvent.click(within(panel).getByRole("button", { name: "2개 키워드로 만들기" }));
+    expect(await screen.findByText(/콘텐츠를 만드는 중이에요 — 고양이 종합백신, 고양이 신부전/)).toBeInTheDocument();
+    const post = calls.find((c) => c.method === "POST" && c.url === "/api/admin/content/generate")!;
+    expect(post.body).toEqual({ keywords: ["고양이 종합백신", "고양이 신부전"], formats: ["릴스"], force: false });
+
+    // 초안 삭제 → 시트 상태 '삭제'
+    fireEvent.click(screen.getByRole("radio", { name: "릴스 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "고양이 설사 릴스 초안 삭제" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/admin/content/drafts/status")).toBe(true));
+    const st = calls.find((c) => c.url === "/api/admin/content/drafts/status")!;
+    expect(st.body).toEqual({ row: 3, keyword: "고양이 설사", status: "삭제" });
   });
 });
 

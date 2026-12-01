@@ -6,6 +6,8 @@
  *  - 조회(listSheets·readSheet)는 읽기만 합니다 (getSheetByName, getDisplayValues).
  *  - runAnalysis 는 관리자 화면의 [지금 분석하기] 버튼용: 메뉴의 [전체 분석 (1 → 4)] 과 같은 runAll() 을 실행합니다
  *    (1_키워드조사 ~ 4_검색트렌드 탭을 다시 씀, 콘텐츠 생성·메일 발송은 하지 않음). 동시에 두 번 돌지 않게 잠금.
+ *  - generateContent 는 [콘텐츠 제작하기]: 고른 키워드(최대 5개)·형식으로 5_냥집사콘텐츠 에 초안 행을 추가 (NVIDIA)
+ *  - setContentStatus 는 초안 삭제(상태 '삭제'로 숨김)·되살리기('검수 대기'). 행을 지우지 않아 발행 기록의 행 번호가 그대로 유지됨
  *  - 메뉴(onOpen)·트리거·메일·AI 호출을 건드리지 않습니다.
  *  - 함수·변수 이름은 모두 contentStudio_ / CONTENT_STUDIO_ 로 시작해 기존 이름과 겹치지 않습니다.
  *  - 호출자는 냥집사 백엔드뿐입니다. 스크립트 속성 CONTENT_STUDIO_SECRET 과 같은 비밀값을 본문에 보내야 합니다.
@@ -14,9 +16,12 @@
  *    { "action": "listSheets", "secret": "…", "params": {} }
  *    { "action": "readSheet",  "secret": "…", "params": { "name": "2_관심도분석" } }
  *    { "action": "runAnalysis", "secret": "…", "params": {} }   → 끝나면 { ok: true, data: { seconds } }
+ *    { "action": "generateContent", "secret": "…", "params": { "keywords": ["고양이 설사"], "formats": ["릴스"], "force": false } }
+ *        → { ok: true, data: { made, skipped: [...], seconds } }
+ *    { "action": "setContentStatus", "secret": "…", "params": { "row": 7, "keyword": "고양이 설사", "status": "삭제" } }
  *  응답
  *    { "ok": true,  "data": … }
- *    { "ok": false, "error": { "code": "unauthorized | not_allowed | sheet_not_found | bad_request | busy | analysis_failed | internal" } }
+ *    { "ok": false, "error": { "code": "unauthorized | not_allowed | sheet_not_found | bad_request | busy | analysis_failed | row_mismatch | internal" } }
  * ============================================================
  */
 
@@ -43,6 +48,12 @@ function doPost(e) {
     }
     if (body.action === 'runAnalysis') {
       return contentStudio_json_(contentStudio_runAnalysis_());
+    }
+    if (body.action === 'generateContent') {
+      return contentStudio_json_(contentStudio_generate_(params));
+    }
+    if (body.action === 'setContentStatus') {
+      return contentStudio_json_(contentStudio_setStatus_(params));
     }
     return contentStudio_json_({ ok: false, error: { code: 'bad_request' } });
   } catch (err) {
@@ -121,6 +132,43 @@ function contentStudio_runAnalysis_() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** 고른 키워드·형식으로 콘텐츠 만들기 (step5 buildContent_). 키워드 최대 5개 */
+function contentStudio_generate_(params) {
+  var keywords = (params.keywords || []).map(String).filter(function (k) { return k.trim(); }).slice(0, 5);
+  if (!keywords.length) return { ok: false, error: { code: 'bad_request' } };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return { ok: false, error: { code: 'busy' } };
+  var start = new Date().getTime();
+  try {
+    var r = buildContent_({ keywords: keywords, formats: params.formats || null, force: params.force === true });
+    return { ok: true, data: { made: r.made, skipped: r.skipped, seconds: Math.round((new Date().getTime() - start) / 1000) } };
+  } catch (err) {
+    console.error('content studio generate: ' + (err && err.message ? err.message : err));
+    return { ok: false, error: { code: 'analysis_failed' } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 초안 삭제(숨김)·되살리기. 행의 키워드가 화면에서 본 것과 같을 때만 바꿈 (그 사이 시트가 바뀌었으면 row_mismatch) */
+function contentStudio_setStatus_(params) {
+  var row = Number(params.row);
+  var status = String(params.status || '');
+  if (!(row >= 2) || ['삭제', '검수 대기'].indexOf(status) === -1) return { ok: false, error: { code: 'bad_request' } };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('5_냥집사콘텐츠');
+  if (!sh) return { ok: false, error: { code: 'sheet_not_found' } };
+  if (row > sh.getLastRow()) return { ok: false, error: { code: 'row_mismatch' } };
+  var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  var kCol = header.indexOf('키워드') + 1;
+  var sCol = header.indexOf('상태') + 1;
+  if (!kCol || !sCol) return { ok: false, error: { code: 'sheet_not_found' } };
+  if (String(sh.getRange(row, kCol).getValue()).trim() !== String(params.keyword || '').trim()) {
+    return { ok: false, error: { code: 'row_mismatch' } };
+  }
+  sh.getRange(row, sCol).setValue(status);
+  return { ok: true, data: { row: row, status: status } };
 }
 
 function contentStudio_json_(obj) {

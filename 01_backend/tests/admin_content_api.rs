@@ -50,6 +50,19 @@ async fn fake_exec(State(f): State<FakeGas>, Json(body): Json<Value>) -> Respons
                 } })
             }
             Some("readSheet") => json!({ "ok": false, "error": { "code": "sheet_not_found" } }),
+            // 콘텐츠 제작하기 — 고른 키워드만, 근거 없는 B등급은 건너뜀
+            Some("generateContent") => {
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                let n = body["params"]["keywords"]
+                    .as_array()
+                    .map(|a| a.len())
+                    .unwrap_or(0);
+                json!({ "ok": true, "data": { "made": (n as u64 - 1) * 4, "skipped": ["고양이 설사(근거자료 없음)"], "seconds": 42 } })
+            }
+            Some("setContentStatus") if body["params"]["keyword"] == "고양이 종합백신" => {
+                json!({ "ok": true, "data": { "row": body["params"]["row"], "status": body["params"]["status"] } })
+            }
+            Some("setContentStatus") => json!({ "ok": false, "error": { "code": "row_mismatch" } }),
             // 지금 분석하기 (runAll) — 실제로는 1~2분
             Some("runAnalysis") => {
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -303,4 +316,109 @@ async fn run_analysis_on_demand_then_save_history(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[sqlx::test]
+async fn generate_chosen_keywords_and_hide_drafts(pool: PgPool) {
+    let (url, _fake) = start_fake_gas().await;
+    let app = app_with_gas(pool, Some(GasClient::new(&url, SECRET).unwrap()));
+    let boss = admin_cookie(&app).await;
+
+    // 입력 검사: 키워드 0개·6개, 모르는 형식
+    for bad in [
+        json!({ "keywords": [] }),
+        json!({ "keywords": ["a", "b", "c", "d", "e", "f"] }),
+        json!({ "keywords": ["a"], "formats": ["SNS"] }),
+    ] {
+        let r = send(
+            &app,
+            Req::new("POST", "/api/admin/content/generate")
+                .cookie(&boss)
+                .json(bad),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{:?}", r.body);
+    }
+
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/generate").cookie(&boss).json(json!({
+            "keywords": ["고양이 종합백신", "고양이 설사", "고양이 종합백신"], "formats": ["릴스", "카드뉴스"]
+        })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{:?}", r.body);
+    assert_eq!(
+        r.body["keywords"],
+        json!(["고양이 종합백신", "고양이 설사"]),
+        "중복 키워드는 한 번만"
+    );
+    let r2 = send(
+        &app,
+        Req::new("POST", "/api/admin/content/generate")
+            .cookie(&boss)
+            .json(json!({ "keywords": ["x"] })),
+    )
+    .await;
+    assert_eq!(r2.status, StatusCode::CONFLICT, "만드는 중에는 또 못 누름");
+
+    let mut last = serde_json::Value::Null;
+    for _ in 0..60 {
+        let r = send(
+            &app,
+            Req::new("GET", "/api/admin/content/generate").cookie(&boss),
+        )
+        .await;
+        if r.body["running"] == false {
+            last = r.body;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(last["ok"], true, "{last:?}");
+    assert_eq!(last["made"], 4);
+    assert_eq!(last["skipped"][0], "고양이 설사(근거자료 없음)");
+    assert!(last["message"].as_str().unwrap().contains("4건"));
+
+    // 초안 삭제(숨김)·되살리기
+    let st =
+        |row: u32, kw: &str, status: &str| json!({ "row": row, "keyword": kw, "status": status });
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/drafts/status")
+            .cookie(&boss)
+            .json(st(3, "고양이 종합백신", "삭제")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/drafts/status")
+            .cookie(&boss)
+            .json(st(3, "고양이 종합백신", "검수 대기")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    // 그 사이 시트가 바뀜 → 409, 허용 안 된 상태·행 → 400
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/drafts/status")
+            .cookie(&boss)
+            .json(st(3, "다른 키워드", "삭제")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    for bad in [
+        st(3, "고양이 종합백신", "발행"),
+        st(1, "고양이 종합백신", "삭제"),
+    ] {
+        let r = send(
+            &app,
+            Req::new("POST", "/api/admin/content/drafts/status")
+                .cookie(&boss)
+                .json(bad),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
 }

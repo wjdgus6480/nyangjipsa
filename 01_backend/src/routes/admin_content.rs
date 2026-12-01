@@ -1,4 +1,4 @@
-//! 콘텐츠 스튜디오 관리자 API (`/api/admin/content/*`) — 냥집사 마케팅 자동화 Google Sheets 를 GAS 웹앱으로 **읽기만** 합니다.
+//! 콘텐츠 스튜디오 관리자 API (`/api/admin/content/*`) — 냥집사 마케팅 자동화 Google Sheets 를 GAS 웹앱으로 조회·분석 실행합니다.
 //!
 //! - `GET /content/sheets` 조회 가능한 탭 목록 (탭 이름·행·열 수)
 //! - `GET /content/sheet?name=2_관심도분석` 탭 내용 (최대 500행 × 30열). 분석 탭(1~4)은 읽을 때 이력도 저장

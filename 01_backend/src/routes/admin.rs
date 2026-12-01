@@ -9,6 +9,7 @@
 //! - `GET /content/sheets`, `GET /content/sheet?name=` 콘텐츠 스튜디오 Google Sheets 읽기 (GAS, `admin_content.rs`)
 //! - `GET /content/snapshots?name=`, `GET /content/snapshots/{id}` 분석 이력 (날짜별 조회·비교)
 //! - `GET|POST /content/analysis` 지금 분석하기 (GAS runAll) 와 진행 상태
+//! - `GET|POST /content/generate`, `POST /content/drafts/status` 콘텐츠 제작하기·초안 삭제/되살리기 (`admin_drafts.rs`)
 //! - `GET|POST /content/publications`, `PATCH|DELETE /content/publications/{id}`,
 //!   `PUT /content/publications/{id}/metrics` 발행 기록·성과 수치 (`admin_publish.rs`)
 
@@ -16,7 +17,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     middleware::from_fn_with_state,
-    routing::{get, patch, put},
+    routing::{get, patch, post, put},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,14 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route(
             "/content/snapshots",
             get(super::admin_content::list_snapshots),
+        )
+        .route(
+            "/content/generate",
+            get(super::admin_drafts::status).post(super::admin_drafts::start),
+        )
+        .route(
+            "/content/drafts/status",
+            post(super::admin_drafts::set_status),
         )
         .route(
             "/content/analysis",

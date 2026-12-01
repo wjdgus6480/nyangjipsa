@@ -134,6 +134,6 @@ export function statusTone(status: string): "ok" | "wait" | "hold" | "fail" | "n
   if (/승인|발행/.test(status)) return "ok";
   if (/검수/.test(status)) return "wait";
   if (/보류/.test(status)) return "hold";
-  if (/실패/.test(status)) return "fail";
+  if (/실패|삭제/.test(status)) return "fail";
   return "none";
 }

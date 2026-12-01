@@ -652,6 +652,18 @@ export interface AnalysisJob {
   changed_tabs: number | null;
 }
 
+/** 콘텐츠 제작하기 진행 상태 — routes/admin_drafts.rs GenerateJob */
+export interface GenerateJob {
+  running: boolean;
+  keywords: string[];
+  started_at: string | null;
+  finished_at: string | null;
+  ok: boolean | null;
+  message: string | null;
+  made: number | null;
+  skipped: string[];
+}
+
 /** 분석 이력 하나 (시트 내용이 바뀔 때마다 1개) */
 export interface SheetSnapshot {
   id: number;

@@ -70,11 +70,28 @@ function contentFormats_() {
   return (legacy ? FORMATS_DEFAULT : raw).split(',').map(s => s.trim()).filter(f => FORMAT_GUIDE[f]);
 }
 
+/** 시트 메뉴 [5. 냥집사 콘텐츠 만들기]: 설정대로 상위 키워드부터 */
 function step5_buildContent() {
-  const limit = Math.max(1, settingNum_('콘텐츠 키워드 수', 1));
+  const r = buildContent_({});
+  toast_('콘텐츠 ' + r.made + '건 추가 (검수 대기)' + (r.skipped.length ? ' · 건너뜀: ' + r.skipped.join(', ') : ''));
+}
+
+/**
+ * 콘텐츠 만들기 (메뉴·관리자 화면 공통)
+ *  opts.keywords: 만들 키워드 (관리자 화면에서 고름, '2_관심도분석' 선정 키워드 안에서만). 없으면 설정 '콘텐츠 키워드 수' 만큼 상위부터
+ *  opts.formats : 만들 형식 (없으면 설정 '콘텐츠 형식')
+ *  opts.force   : true 면 최근에 만든 키워드·형식도 다시 만듦
+ *  → { made: 추가한 행 수, skipped: ['키워드(이유)'] }
+ */
+function buildContent_(opts) {
+  opts = opts || {};
+  const picked = Array.isArray(opts.keywords) && opts.keywords.length ? opts.keywords.map(String) : null;
+  const limit = picked ? picked.length : Math.max(1, settingNum_('콘텐츠 키워드 수', 1));
   const CONTENT_MAX_CALLS = Math.max(1, settingNum_('한 번 실행 최대 AI 호출', 10));
   const tone = String(getSetting('콘텐츠 말투', '따뜻하고 차분한 존댓말')).trim();
-  const formats = contentFormats_();
+  const formats = Array.isArray(opts.formats) && opts.formats.length
+    ? opts.formats.map(String).filter(f => FORMAT_GUIDE[f])
+    : contentFormats_();
   if (!formats.length) throw new Error('설정 "콘텐츠 형식"에 카드뉴스, 릴스, FAQ, 블로그 중 하나 이상을 적어 주세요.');
 
   const intro = String(getSetting('냥집사 소개', ''));
@@ -88,9 +105,12 @@ function step5_buildContent() {
   let done = 0;
   const skipped = [];
   // 같은 키워드·형식 초안을 최근에 만들었으면 다시 만들지 않음 (중복 방지 → 다음 키워드로 넘어감)
-  const recent = recentDrafts_(sh, Math.max(0, settingNum_('같은 초안 다시 만들기(일)', 30)));
-  selectedKeywords_().forEach(k => {
+  const recent = opts.force ? {} : recentDrafts_(sh, Math.max(0, settingNum_('같은 초안 다시 만들기(일)', 30)));
+  const pool = selectedKeywords_();
+  const targets = picked ? picked.map(w => pool.filter(k => k.keyword === w)[0] || { keyword: w, missing: true }) : pool;
+  targets.forEach(k => {
     if (done >= limit) return;
+    if (k.missing) { skipped.push(k.keyword + '(관심도 분석 후보 아님)'); return; }
     if (k.risk === 'C') { skipped.push(k.keyword + '(C등급)'); return; }
     const ev = evidence[k.keyword] || [];
     if (k.risk === 'B' && !ev.length) { skipped.push(k.keyword + '(근거자료 없음)'); return; }
@@ -99,7 +119,7 @@ function step5_buildContent() {
     done++;
 
     todo.forEach(f => {
-      if (calls >= CONTENT_MAX_CALLS) return;
+      if (calls >= CONTENT_MAX_CALLS) { skipped.push(k.keyword + ' ' + f + '(한 번 실행 AI 호출 한도)'); return; }
       calls++;
       const prompt = buildNyangPrompt_(k, f, intro, site, ev, questions[k.keyword] || [], tone);
       const now = new Date();
@@ -122,7 +142,7 @@ function step5_buildContent() {
     sh.getRange(start, 6, out.length, 1).setWrap(true).setVerticalAlignment('top');
     sh.setColumnWidth(6, 560);
   }
-  toast_('콘텐츠 ' + out.length + '건 추가 (검수 대기)' + (skipped.length ? ' · 건너뜀: ' + skipped.join(', ') : ''));
+  return { made: out.length, skipped: skipped };
 }
 
 /** '5_냥집사콘텐츠' 에서 최근 days 일 안에 만든 초안 → { "키워드|형식": true } (생성 실패·보류는 다시 만들 수 있게 뺌) */
@@ -133,7 +153,7 @@ function recentDrafts_(sh, days) {
   sh.getRange(2, 1, sh.getLastRow() - 1, CONTENT_HEADER.length).getValues().forEach(r => {
     const t = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime();
     const status = String(r[7]).trim();
-    if (!isFinite(t) || t < since || status === '생성 실패' || status === '보류') return;
+    if (!isFinite(t) || t < since || status === '생성 실패' || status === '보류' || status === '삭제') return;
     map[String(r[1]).trim() + '|' + String(r[4]).trim()] = true;
   });
   return map;

@@ -5,11 +5,22 @@
 // 분석 탭(1~4)은 GAS 가 다시 분석하면 시트를 덮어쓰므로, 서버가 저장한 이력으로 날짜별 조회·이전 분석과 비교를 합니다.
 // 성과 리포트는 냥집사 DB 의 발행 기록·성과 입력(ContentPerformance)으로 보여 줍니다.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getAdminSheet, getAnalysisStatus, getPublications, getSheetSnapshot, getSheetSnapshots, startAnalysis } from "../../services/api/admin";
+import {
+  getAdminSheet,
+  getAnalysisStatus,
+  getGenerateStatus,
+  getPublications,
+  getSheetSnapshot,
+  getSheetSnapshots,
+  setDraftStatus,
+  startAnalysis,
+  startGenerate,
+} from "../../services/api/admin";
 import { isAbortError } from "../../services/api/client";
 import { SITE } from "../../services/config/site";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
-import type { AdminSheet, AnalysisJob, Publication, SheetSnapshot } from "../../types/api";
+import type { AdminSheet, AnalysisJob, GenerateJob, Publication, SheetSnapshot } from "../../types/api";
+import type { GenerateRequest } from "./ContentGenerate";
 import { InstaIcon, Segmented } from "./adminUi";
 import { ContentPerformance, type PublishDraft } from "./ContentPerformance";
 import { kstDate, snapshotLabel, staleDays } from "./contentStudioHistory";
@@ -123,6 +134,63 @@ export function ContentStudioPage() {
       setJobError(e instanceof Error ? e.message : "분석을 시작하지 못했어요");
     }
   };
+
+  // 콘텐츠 제작하기: 진행 상태 (끝나면 콘텐츠 탭을 다시 불러옴)
+  const [gen, setGen] = useState<GenerateJob | null>(null);
+  const [genError, setGenError] = useState<string | null>(null);
+  const genRunning = useRef(false);
+  const applyGen = useCallback((next: GenerateJob) => {
+    if (genRunning.current && !next.running) {
+      setCache((c) => ({ ...c, "5_냥집사콘텐츠": undefined }));
+      setReq((r) => ({ tab: r.tab, n: r.n + 1 }));
+    }
+    genRunning.current = next.running;
+    setGen(next);
+  }, []);
+  useEffect(() => {
+    const ac = new AbortController();
+    getGenerateStatus(ac.signal)
+      .then(applyGen)
+      .catch(() => {});
+    return () => ac.abort();
+  }, [applyGen]);
+  useEffect(() => {
+    if (!gen?.running) return;
+    const t = window.setInterval(() => {
+      getGenerateStatus()
+        .then(applyGen)
+        .catch(() => {});
+    }, 5000);
+    return () => window.clearInterval(t);
+  }, [gen?.running, applyGen]);
+  const generate = async (req: GenerateRequest) => {
+    setGenError(null);
+    try {
+      applyGen(await startGenerate(req));
+    } catch (e) {
+      setGenError(e instanceof Error ? e.message : "콘텐츠 만들기를 시작하지 못했어요");
+    }
+  };
+  const setStatus = async (c: ContentCard, status: "삭제" | "검수 대기") => {
+    if (status === "삭제" && !window.confirm(`${c.keyword} ${c.format} 초안을 삭제할까요? 목록에서 숨기고, [삭제됨]에서 되살릴 수 있어요.`)) return;
+    setGenError(null);
+    try {
+      await setDraftStatus({ row: c.row, keyword: c.keyword, status });
+      load("5_냥집사콘텐츠");
+    } catch (e) {
+      setGenError(e instanceof Error ? e.message : "바꾸지 못했어요");
+    }
+  };
+  // 콘텐츠 제작하기의 TOP 5 = 관심도 분석 (콘텐츠 탭에서 아직 안 받았으면 따로 받음)
+  const interestRows = cache["2_관심도분석"]?.sheet.rows ?? null;
+  useEffect(() => {
+    if (tab !== "5_냥집사콘텐츠" || interestRows) return;
+    const ac = new AbortController();
+    getAdminSheet("2_관심도분석", ac.signal)
+      .then((res) => setCache((c) => ({ ...c, "2_관심도분석": res })))
+      .catch(() => {});
+    return () => ac.abort();
+  }, [tab, interestRows]);
 
   // 콘텐츠 탭: 어떤 초안을 이미 발행했는지 (발행 기록의 콘텐츠 행 번호)
   const [published, setPublished] = useState<Publication[]>([]);
@@ -325,6 +393,17 @@ export function ContentStudioPage() {
         </section>
       )}
 
+      {tab === "5_냥집사콘텐츠" && (gen?.running || genError || (gen?.finished_at && gen.message)) && (
+        <div className={"adm-alert " + (genError || gen?.ok === false ? "is-error" : "is-info")} role="status">
+          {genError
+            ? genError
+            : gen?.running
+              ? `콘텐츠를 만드는 중이에요 — ${gen.keywords.join(", ")} (키워드·형식마다 AI 호출, 몇 분 걸려요). 끝나면 목록이 자동으로 바뀌어요.`
+              : `${gen?.message} (${fmtFetchedAt(gen?.finished_at ?? "")})`}
+          {!genError && !gen?.running && gen && gen.skipped.length > 0 && <span className="adm-gen__skipped">건너뜀: {gen.skipped.join(" · ")}</span>}
+        </div>
+      )}
+
       {stale !== null && (
         <div className="adm-alert is-error" role="alert">
           <strong>분석이 {stale}일째 그대로예요.</strong> 마지막 분석 기간이 {latestSnap?.period_end ?? "확인 불가"} 에 끝났어요. GAS 자동 분석이 꺼져 있으면 시트 메뉴 [냥집사 마케팅] › [매주 월요일 자동 분석 + 리포트 켜기]를 한 번 눌러 주세요.
@@ -363,7 +442,17 @@ export function ContentStudioPage() {
               {tab === "2_관심도분석" && <InterestView rows={sheet.rows} prev={prevRows} prevLabel={prevLabel} />}
               {tab === "3_연관키워드" && <RelatedView rows={sheet.rows} copy={(k, t) => void copy(k, t)} copyLabel={copyLabel} />}
               {tab === "4_검색트렌드" && <TrendView rows={sheet.rows} prev={prevRows} prevLabel={prevLabel} />}
-              {tab === "5_냥집사콘텐츠" && <ContentView rows={sheet.rows} copy={(k, t) => void copy(k, t)} copyLabel={copyLabel} onPublish={publish} published={published} />}
+              {tab === "5_냥집사콘텐츠" && <ContentView
+                  rows={sheet.rows}
+                  copy={(k, t) => void copy(k, t)}
+                  copyLabel={copyLabel}
+                  onPublish={publish}
+                  published={published}
+                  interestRows={interestRows}
+                  generating={!!gen?.running}
+                  onGenerate={(r) => void generate(r)}
+                  onSetStatus={(c, s) => void setStatus(c, s)}
+                />}
             </>
           ) : (
             <section className="adm-card">
