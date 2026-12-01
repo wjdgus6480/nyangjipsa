@@ -72,3 +72,18 @@ export function InstaIcon() {
     </svg>
   );
 }
+
+/** 구역 ON/OFF 스위치 줄 */
+export function SectionSwitches<K extends string>({ label, items, on, toggle }: { label: string; items: { key: K; label: string }[]; on: Record<K, boolean>; toggle: (k: K) => void }) {
+  return (
+    <div className="adm-switches" role="group" aria-label={label}>
+      <span className="adm-switches__title">보기</span>
+      {items.map((i) => (
+        <button key={i.key} type="button" role="switch" aria-checked={on[i.key]} className={"adm-switch" + (on[i.key] ? " is-on" : "")} onClick={() => toggle(i.key)}>
+          <i aria-hidden="true" />
+          {i.label}
+        </button>
+      ))}
+    </div>
+  );
+}

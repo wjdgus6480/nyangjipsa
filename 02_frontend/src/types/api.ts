@@ -642,6 +642,16 @@ export interface AdminSheet {
   snapshot?: SheetSnapshot | null;
 }
 
+/** 지금 분석하기 (GAS runAll) 진행 상태 — routes/admin_content.rs AnalysisJob */
+export interface AnalysisJob {
+  running: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  ok: boolean | null;
+  message: string | null;
+  changed_tabs: number | null;
+}
+
 /** 분석 이력 하나 (시트 내용이 바뀔 때마다 1개) */
 export interface SheetSnapshot {
   id: number;

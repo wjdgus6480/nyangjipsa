@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createPublication, deletePublication, getPublications, savePublicationMetrics, updatePublication } from "../../services/api/admin";
 import { isAbortError } from "../../services/api/client";
 import type { MetricInput, NewPublication, Publication, PublicationList, PublishChannel, PublishFormat } from "../../types/api";
-import { Card, Segmented } from "./adminUi";
+import { Card, SectionSwitches, Segmented } from "./adminUi";
+import { useSections } from "./useSections";
 import { BarChart } from "./charts";
 import { parseReport } from "./contentStudioParse";
 import {
@@ -285,6 +286,16 @@ const PLACEMENTS: Record<PublishChannel, { s: "story" | "ad" | "post"; label: st
   etc: [{ s: "post", label: "링크", help: "글에 넣는 링크" }],
 };
 
+const SECTIONS = [
+  { key: "summary", label: "요약 숫자" },
+  { key: "links", label: "UTM 링크" },
+  { key: "records", label: "발행 기록" },
+  { key: "chart", label: "클릭 그래프" },
+  { key: "formats", label: "형식별 성과" },
+  { key: "guide", label: "링크 넣는 법" },
+] as const;
+type Section = (typeof SECTIONS)[number]["key"];
+
 /** UTM 링크 복사 칩 (작은 버튼) */
 function LinkChip({ id, url, label, help, clicks, copy, copyLabel }: { id: string; url: string; label: string; help: string; clicks?: number; copy: Copy; copyLabel: CopyLabel }) {
   return (
@@ -315,6 +326,7 @@ export function ContentPerformance({
   const [editing, setEditing] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editPub, setEditPub] = useState<Publication | null>(null);
+  const [on, toggle] = useSections<Section>("nj-admin-performance", { summary: true, links: true, records: true, chart: false, formats: false, guide: false });
   // 콘텐츠 카드에서 "발행 기록하기"로 오거나 [수정]을 누르면 입력칸을 바로 펼침
   const formOpen = showForm || !!draft || !!editPub;
   const [notice, setNotice] = useState<string | null>(null);
@@ -360,7 +372,6 @@ export function ContentPerformance({
   const daily = data ? dailySeries(data, days) : [];
   const due = data ? dueToday(data) : [];
   const formats = data ? byFormat(data) : [];
-  const profileClicks = data ? data.profile_links.reduce((a, l) => a + l.clicks_total, 0) : 0;
 
   return (
     <div className="adm-studio">
@@ -370,6 +381,7 @@ export function ContentPerformance({
           {formOpen ? "입력 닫기" : "+ 발행 기록"}
         </button>
       </div>
+      <SectionSwitches label="성과 리포트 구역" items={[...SECTIONS]} on={on} toggle={toggle} />
 
       {notice && (
         <p className="adm-alert is-info" role="status">
@@ -417,7 +429,7 @@ export function ContentPerformance({
         </div>
       )}
 
-      {sum && (
+      {on.summary && sum && (
         <section className="adm-kpis adm-kpis--studio" aria-label="성과 요약">
           <Kpi title="발행" value={`${sum.published}건`} star help={period === "all" ? "전체" : "이 기간에 발행"} />
           <Kpi title="조회 증가" value={fmt(sum.views)} help="입력한 누적 조회 기준" />
@@ -426,9 +438,8 @@ export function ContentPerformance({
         </section>
       )}
 
-      {data && data.profile_links.length > 0 && (
+      {on.links && data && data.profile_links.length > 0 && (
         <section className="adm-utm" aria-label="UTM 링크">
-          <h2>UTM 링크</h2>
           {data.profile_links.map((l) => (
             <div key={l.id} className="adm-utm__row">
               <span className="adm-utm__name">{CHANNEL_LABELS[l.channel]} 프로필 (통합)</span>
@@ -436,164 +447,116 @@ export function ContentPerformance({
               <LinkChip id={`profile-${l.id}`} url={l.tracking_url} label="복사" help="프로필 편집 › 링크에 한 번만 넣는 링크 (게시물마다 바꾸지 않음)" clicks={l.clicks_total} copy={copy} copyLabel={copyLabel} />
             </div>
           ))}
-          <p className="adm-utm__note">게시물별 링크(스토리·광고·블로그 본문)는 아래 표의 작은 버튼으로 복사해요. 버튼 옆 숫자 = 그 링크 클릭 수.</p>
+          <p className="adm-utm__note">게시물별 링크(스토리·광고·블로그 본문)는 발행 기록 카드의 작은 버튼으로 복사해요. 버튼 옆 숫자 = 클릭 수.</p>
         </section>
       )}
 
-      {data && (
-        <Card title="발행 기록" desc="1일·7일·30일 = 발행 후 그날의 누적 조회">
+      {on.records && data && (
+        <section className="adm-pubs" aria-label="발행 기록">
+          <h2 className="adm-pubs__title">
+            발행 기록 <small>{data.items.length}건</small>
+          </h2>
           {data.items.length === 0 ? (
             <p className="adm-studio-empty">아직 발행 기록이 없어요. 발행했다면 [+ 발행 기록]으로 적어 주세요.</p>
           ) : (
-            <div className="adm-sheet__wrap">
-              <table className="adm-sheet__table adm-perf__table">
-                <thead>
-                  <tr>
-                    {["발행일", "콘텐츠", ...CHECKPOINTS.map((c) => c.label), "클릭", "UTM 링크", ""].map((h, i) => (
-                      <th key={i} scope="col">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((p) => [
-                    <tr key={p.id}>
-                      <td>{md(p.published_on)}</td>
-                      <td className="adm-perf__content">
-                        <span className={`adm-chan is-${p.channel}`}>
-                          {CHANNEL_LABELS[p.channel]} · {formatName(p.format)}
-                        </span>
-                        {p.post_url ? (
-                          <a href={p.post_url} target="_blank" rel="noreferrer noopener">
-                            {p.keyword}
-                          </a>
-                        ) : (
-                          <span>{p.keyword}</span>
-                        )}
-                        {p.memo && <small className="adm-muted adm-perf__memo">{p.memo}</small>}
-                      </td>
-                      {CHECKPOINTS.map((c) => (
-                        <td key={c.day}>
+            <ul className="adm-pubs__list">
+              {data.items.map((p) => (
+                <li key={p.id} className="adm-pub" aria-label={`${md(p.published_on)} ${p.keyword} ${formatName(p.format)}`}>
+                  <div className="adm-pub__head">
+                    <span className={`adm-chan is-${p.channel}`}>
+                      {CHANNEL_LABELS[p.channel]} · {formatName(p.format)}
+                    </span>
+                    <strong className="adm-pub__kw">
+                      {p.post_url ? (
+                        <a href={p.post_url} target="_blank" rel="noreferrer noopener">
+                          {p.keyword}
+                        </a>
+                      ) : (
+                        p.keyword
+                      )}
+                    </strong>
+                    <span className="adm-pub__date">{md(p.published_on)} 발행</span>
+                  </div>
+                  {p.memo && <p className="adm-pub__memo">{p.memo}</p>}
+                  <dl className="adm-pub__stats">
+                    {CHECKPOINTS.map((c) => (
+                      <div key={c.day}>
+                        <dt>{c.label} 조회</dt>
+                        <dd>
                           <CheckpointCell st={checkpoint(p, "views", c.day, c.tolerance, data.today)} />
-                        </td>
+                        </dd>
+                      </div>
+                    ))}
+                    <div>
+                      <dt>링크 클릭</dt>
+                      <dd>{p.clicks_total.toLocaleString("ko-KR")}</dd>
+                    </div>
+                  </dl>
+                  <div className="adm-pub__foot">
+                    <div className="adm-chips-row">
+                      <span className="adm-pub__label">UTM</span>
+                      {PLACEMENTS[p.channel].map((pl) => (
+                        <LinkChip
+                          key={pl.s}
+                          id={`${p.id}-${pl.s}`}
+                          url={`${p.tracking_url}?s=${pl.s}`}
+                          label={pl.label}
+                          help={pl.help}
+                          clicks={p.clicks_by?.[pl.s]}
+                          copy={copy}
+                          copyLabel={copyLabel}
+                        />
                       ))}
-                      <td>{p.clicks_total.toLocaleString("ko-KR")}</td>
-                      <td>
-                        <div className="adm-chips-row">
-                          {PLACEMENTS[p.channel].map((pl) => (
-                            <LinkChip
-                              key={pl.s}
-                              id={`${p.id}-${pl.s}`}
-                              url={`${p.tracking_url}?s=${pl.s}`}
-                              label={pl.label}
-                              help={pl.help}
-                              clicks={p.clicks_by?.[pl.s]}
-                              copy={copy}
-                              copyLabel={copyLabel}
-                            />
-                          ))}
-                        </div>
-                      </td>
-                      <td className="adm-perf__row-actions">
-                        <button type="button" className="adm-linkbtn" onClick={() => setEditing(editing === p.id ? null : p.id)} aria-expanded={editing === p.id}>
-                          성과 입력
-                        </button>
-                        <button
-                          type="button"
-                          className="adm-linkbtn"
-                          onClick={() => {
-                            setEditPub(p);
-                            window.scrollTo?.({ top: 0, behavior: "smooth" });
-                          }}
-                          aria-label={`${p.keyword} ${p.format} 기록 수정`}
-                        >
-                          수정
-                        </button>
-                        <button type="button" className="adm-linkbtn is-danger" onClick={() => void remove(p)} aria-label={`${p.keyword} ${p.format} 기록 지우기`}>
-                          지우기
-                        </button>
-                      </td>
-                    </tr>,
-                    editing === p.id && (
-                      <tr key={`${p.id}-form`} className="adm-perf__form-row">
-                        <td colSpan={9}>
-                          <MetricsForm pub={p} today={data.today} onSaved={saved} onCancel={() => setEditing(null)} />
-                        </td>
-                      </tr>
-                    ),
-                  ])}
-                </tbody>
-              </table>
-            </div>
+                    </div>
+                    <div className="adm-perf__row-actions">
+                      <button type="button" className="adm-linkbtn" onClick={() => setEditing(editing === p.id ? null : p.id)} aria-expanded={editing === p.id}>
+                        성과 입력
+                      </button>
+                      <button
+                        type="button"
+                        className="adm-linkbtn"
+                        onClick={() => {
+                          setEditPub(p);
+                          window.scrollTo?.({ top: 0, behavior: "smooth" });
+                        }}
+                        aria-label={`${p.keyword} ${p.format} 기록 수정`}
+                      >
+                        수정
+                      </button>
+                      <button type="button" className="adm-linkbtn is-danger" onClick={() => void remove(p)} aria-label={`${p.keyword} ${p.format} 기록 지우기`}>
+                        지우기
+                      </button>
+                    </div>
+                  </div>
+                  {editing === p.id && (
+                    <div className="adm-pub__form">
+                      <MetricsForm pub={p} today={data.today} onSaved={saved} onCancel={() => setEditing(null)} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
-        </Card>
+        </section>
       )}
 
-      {data && (
-        <details className="adm-more-box">
-          <summary>날짜별 클릭 · 형식별 성과</summary>
+      {on.chart && data && (
+        <Card title="날짜별 링크 클릭" desc={`최근 ${days}일 · 프로필·게시물 링크 합계 · 미리보기 로봇 제외`}>
           <BarChart
             data={daily.map((d) => ({ label: md(d.day), range: `${d.day} · 클릭 ${d.clicks} · 발행 ${d.published}`, value: d.clicks }))}
             unit="회"
             height={160}
             label="날짜별 링크 클릭"
           />
-          <p className="adm-foot">최근 {days}일 · 프로필 링크 클릭 누적 {profileClicks.toLocaleString("ko-KR")}회 포함 · 미리보기 로봇 제외</p>
-          {formats.length > 0 && (
-            <table className="adm-sheet__table" aria-label="형식별 성과">
-              <thead>
-                <tr>
-                  {["형식", "발행", "7일 조회 평균", "게시물 링크 클릭"].map((h) => (
-                    <th key={h} scope="col">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {formats.map((f) => (
-                  <tr key={f.format}>
-                    <td>{formatName(f.format)}</td>
-                    <td>{f.count}건</td>
-                    <td>{f.avgViews7 === null ? "—" : `${fmt(f.avgViews7)} (${f.measured}건 기준)`}</td>
-                    <td>{fmt(f.clicks)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </details>
+        </Card>
       )}
 
-      <details className="adm-more-box">
-        <summary>UTM 링크는 어디에 넣나요?</summary>
-        <ol className="adm-howto">
-          <li>
-            <b>인스타 프로필 (통합)</b> — 프로필 편집 › 링크에 한 번만. 릴스·카드뉴스 캡션 끝 "👉 프로필 링크에서 확인"을 보고 온 클릭이 모여요
-          </li>
-          <li>
-            <b>스토리</b> — 게시물을 스토리로 공유 › 링크 스티커에 그 게시물의 [스토리] 링크
-          </li>
-          <li>
-            <b>광고</b> — 홍보하기 › 웹사이트 방문 › 그 게시물의 [광고] 링크 (영상 아래 버튼을 바로 누름)
-          </li>
-          <li>
-            <b>네이버 블로그</b> — 글 마지막 안내 문장에 그 글의 [본문] 링크
-          </li>
-        </ol>
-        <p className="adm-foot">
-          게시물 본문·릴스 자막의 주소는 인스타그램이 눌리지 않게 막아요. UTM 링크는 짧은 주소라 붙여 넣기 쉽고, 누르면 utm_source·medium·campaign·content 가 붙어 성장 분석(Amplitude)에도 잡혀요.
-        </p>
-      </details>
-
-      {legacy.length > 0 && (
-        <details className="adm-more-box">
-          <summary>시트에 적은 예전 발행 기록 {legacy.length}건</summary>
+      {on.formats && formats.length > 0 && (
+        <Card title="형식별 성과" desc="7일 조회는 기록이 있는 게시물만 평균 — 다음 콘텐츠 형식을 고를 때 참고">
           <table className="adm-sheet__table">
             <thead>
               <tr>
-                {["발행일", "키워드", "형식", "채널", "조회", "저장", "공유", "클릭"].map((h) => (
+                {["형식", "발행", "7일 조회 평균", "게시물 링크 클릭"].map((h) => (
                   <th key={h} scope="col">
                     {h}
                   </th>
@@ -601,21 +564,38 @@ export function ContentPerformance({
               </tr>
             </thead>
             <tbody>
-              {legacy.map((p, i) => (
-                <tr key={i}>
-                  <td>{p.date}</td>
-                  <td>{p.keyword}</td>
-                  <td>{p.format}</td>
-                  <td>{p.channel}</td>
-                  <td>{fmt(p.views)}</td>
-                  <td>{fmt(p.saves)}</td>
-                  <td>{fmt(p.shares)}</td>
-                  <td>{fmt(p.clicks)}</td>
+              {formats.map((f) => (
+                <tr key={f.format}>
+                  <td>{formatName(f.format)}</td>
+                  <td>{f.count}건</td>
+                  <td>{f.avgViews7 === null ? "—" : `${fmt(f.avgViews7)} (${f.measured}건 기준)`}</td>
+                  <td>{fmt(f.clicks)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </details>
+        </Card>
+      )}
+
+      {on.guide && (
+        <Card title="UTM 링크는 어디에 넣나요?" desc="인스타그램은 게시물 본문·릴스 자막의 주소를 누를 수 없게 막아요. 아래 자리에 넣으세요.">
+          <ol className="adm-howto">
+            <li>
+              <b>인스타 프로필 (통합)</b> — 프로필 편집 › 링크에 한 번만. 캡션 끝 "👉 프로필 링크에서 확인"을 보고 온 클릭이 모여요
+            </li>
+            <li>
+              <b>스토리</b> — 게시물을 스토리로 공유 › 링크 스티커에 그 게시물의 [스토리] 링크
+            </li>
+            <li>
+              <b>광고</b> — 홍보하기 › 웹사이트 방문 › 그 게시물의 [광고] 링크 (영상 아래 버튼을 바로 누름)
+            </li>
+            <li>
+              <b>네이버 블로그</b> — 글 마지막 안내 문장에 그 글의 [본문] 링크
+            </li>
+          </ol>
+          <p className="adm-foot">UTM 링크는 짧은 주소라 붙여 넣기 쉽고, 누르면 utm_source·medium·campaign·content 가 붙어 성장 분석(Amplitude)에도 잡혀요.</p>
+          {legacy.length > 0 && <p className="adm-foot">시트 '6_성과리포트'에 직접 적은 예전 기록 {legacy.length}건은 [표] 보기에서 볼 수 있어요.</p>}
+        </Card>
       )}
     </div>
   );

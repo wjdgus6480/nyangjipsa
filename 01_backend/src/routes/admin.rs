@@ -8,6 +8,7 @@
 //! - `GET /growth?period=1d|7d|30d|custom&start=&end=` 성장 분석 (Amplitude, `admin_growth.rs`)
 //! - `GET /content/sheets`, `GET /content/sheet?name=` 콘텐츠 스튜디오 Google Sheets 읽기 (GAS, `admin_content.rs`)
 //! - `GET /content/snapshots?name=`, `GET /content/snapshots/{id}` 분석 이력 (날짜별 조회·비교)
+//! - `GET|POST /content/analysis` 지금 분석하기 (GAS runAll) 와 진행 상태
 //! - `GET|POST /content/publications`, `PATCH|DELETE /content/publications/{id}`,
 //!   `PUT /content/publications/{id}/metrics` 발행 기록·성과 수치 (`admin_publish.rs`)
 
@@ -43,6 +44,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route(
             "/content/snapshots",
             get(super::admin_content::list_snapshots),
+        )
+        .route(
+            "/content/analysis",
+            get(super::admin_content::analysis_status).post(super::admin_content::start_analysis),
         )
         .route(
             "/content/snapshots/{id}",

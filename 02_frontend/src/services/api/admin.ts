@@ -6,6 +6,7 @@ import type {
   AdminInquiryList,
   AdminMemberList,
   AdminSheet,
+  AnalysisJob,
   MetricInput,
   NewPublication,
   PublicationList,
@@ -27,6 +28,12 @@ export const getAdminGrowth = (period: GrowthPeriodKey, range: { start: string; 
 /** GET /api/admin/content/sheet — 콘텐츠 스튜디오: 시트 탭 하나의 내용 (백엔드 → GAS, 읽기 전용) */
 export const getAdminSheet = (name: string, signal?: AbortSignal) =>
   request<AdminSheet>("/api/admin/content/sheet", { query: { name }, signal });
+
+/** POST /api/admin/content/analysis — 지금 분석하기 (키워드 조사 → 관심도 → 연관 → 트렌드, 1~2분. 뒤에서 실행) */
+export const startAnalysis = () => request<AnalysisJob>("/api/admin/content/analysis", { method: "POST" });
+
+/** GET /api/admin/content/analysis — 분석 진행 상태 */
+export const getAnalysisStatus = (signal?: AbortSignal) => request<AnalysisJob>("/api/admin/content/analysis", { signal });
 
 /** GET /api/admin/content/snapshots — 분석 탭(1~4)의 이력 날짜 목록 (최신순) */
 export const getSheetSnapshots = (name: string, signal?: AbortSignal) =>

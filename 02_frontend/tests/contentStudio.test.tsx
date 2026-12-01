@@ -86,6 +86,7 @@ const sheet = (name: string): AdminSheet => ({
 
 type Reply = { status?: number; json: unknown };
 
+const IDLE_JOB = { running: false, started_at: null, finished_at: null, ok: null, message: null, changed_tabs: null };
 const EMPTY_PUBS = { today: "2026-12-01", items: [], profile_links: [], clicks_daily: [] };
 
 function login(handler: (url: URL) => Reply | Promise<Reply> = (url) => ({ json: sheet(url.searchParams.get("name") || "") })) {
@@ -94,6 +95,7 @@ function login(handler: (url: URL) => Reply | Promise<Reply> = (url) => ({ json:
     if (url.pathname === "/api/auth/me") return { json: { user: admin } };
     if (url.pathname === "/api/admin/content/snapshots") return { json: { items: [] } };
     if (url.pathname === "/api/admin/content/publications") return { json: EMPTY_PUBS };
+    if (url.pathname === "/api/admin/content/analysis") return { json: IDLE_JOB };
     if (url.pathname.startsWith("/api/admin/content/")) return handler(url);
     return { json: {} };
   });
@@ -115,6 +117,7 @@ const at = (path: string) =>
 const sheetCalls = (calls: { url: string }[]) => calls.filter((c) => c.url.startsWith("/api/admin/content/sheet")).map((c) => decodeURIComponent(c.url));
 
 afterEach(() => {
+  window.localStorage.clear();
   document.cookie = "nj_auth=; Max-Age=0; Path=/";
   vi.unstubAllGlobals();
 });
@@ -138,6 +141,9 @@ describe("콘텐츠 스튜디오 화면", () => {
     const top = screen.getByRole("region", { name: "관심도 TOP 10" });
     expect(within(top).getAllByRole("listitem")).toHaveLength(3);
     expect(top).toHaveTextContent("상대지수 +15.7%");
+    // 급상승·검색 적음은 처음에 꺼져 있음 (보기 스위치로 켬)
+    expect(screen.queryByRole("region", { name: "급상승 키워드" })).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "급상승·검색 적음" }));
     expect(screen.getByRole("region", { name: "급상승 키워드" })).toHaveTextContent("고양이 설사");
     expect(screen.getByRole("region", { name: "검색이 적은 키워드" })).toHaveTextContent("고양이 24시 병원");
     expect(screen.getByText(fmtFetchedAt("2026-11-26T07:40:12Z"))).toBeInTheDocument();
@@ -158,6 +164,8 @@ describe("콘텐츠 스튜디오 화면", () => {
     const tr = await screen.findByRole("region", { name: "키워드별 트렌드 요약" });
     expect(tr).toHaveTextContent("+15.7%");
     expect(tr).toHaveTextContent("12월 계절 지수 1.12");
+    fireEvent.click(screen.getByRole("switch", { name: "계절 지수" }));
+    expect(screen.getByRole("switch", { name: "계절 지수" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("region", { name: "계절 지수" })).toHaveTextContent("1.10");
 
     fireEvent.click(screen.getByRole("radio", { name: "성과 리포트" }));

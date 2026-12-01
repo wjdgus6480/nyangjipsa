@@ -76,6 +76,7 @@ const m = (measured_on: string, views: number | null, saves: number | null = nul
 });
 
 afterEach(() => {
+  window.localStorage.clear();
   document.cookie = "nj_auth=; Max-Age=0; Path=/";
   vi.unstubAllGlobals();
 });
@@ -97,6 +98,10 @@ function login(opts: { snaps?: SheetSnapshot[]; live?: { rows: string[][]; snaps
     if (p === "/api/admin/content/snapshots/1") return { json: { sheet: { name: "2_관심도분석", total_rows: 6, total_cols: 13, rows: OLD, truncated: false }, fetched_at: S1.captured_at, snapshot: S1 } };
     if (p === "/api/admin/content/publications" && init?.method === "POST") return { status: 201, json: { id: 7, code: "zz23abcd", tracking_url: "http://localhost:5173/go/zz23abcd" } };
     if (p === "/api/admin/content/publications/1" && init?.method === "PATCH") return { json: { ok: true } };
+    if (p === "/api/admin/content/analysis")
+      return init?.method === "POST"
+        ? { status: 202, json: { running: true, started_at: "2026-12-01T03:00:00Z", finished_at: null, ok: null, message: null, changed_tabs: null } }
+        : { json: { running: false, started_at: null, finished_at: null, ok: null, message: null, changed_tabs: null } };
     if (p === "/api/admin/content/publications") return { json: opts.pubs ?? { today: "2026-12-01", items: [], profile_links: [], clicks_daily: [] } };
     if (p === "/api/admin/content/sheet") {
       const name = url.searchParams.get("name");
@@ -195,13 +200,15 @@ describe("분석 이력 화면", () => {
     expect(kpis).toHaveTextContent("링크 클릭 (자동)7");
     // 오늘(12/1) = 11/24 발행 + 7일 → 입력할 때
     expect(screen.getByRole("region", { name: "오늘 입력할 성과" })).toHaveTextContent("고양이 종합백신 카드뉴스 — 7일 성과");
-    const row = screen.getAllByText("고양이 종합백신")[0].closest("tr")!;
+    const row = screen.getAllByText("고양이 종합백신")[0].closest("li")!;
     expect(row).toHaveTextContent("입력할 때");
     expect(row).toHaveTextContent("12/24 예정");
     fireEvent.click(screen.getByRole("radio", { name: "전체" }));
     expect(screen.getByRole("region", { name: "성과 요약" })).toHaveTextContent("링크 클릭 (자동)17"); // 게시물 12 + 프로필 5
-    // 형식별 성과는 접힌 상자 안 (화면을 간결하게)
-    expect(screen.getByRole("table", { name: "형식별 성과", hidden: true })).toHaveTextContent("700 (1건 기준)");
+    // 형식별 성과는 처음에 꺼져 있음 → 보기 스위치로 켬
+    expect(screen.queryByRole("region", { name: "형식별 성과" })).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "형식별 성과" }));
+    expect(screen.getByRole("region", { name: "형식별 성과" })).toHaveTextContent("700 (1건 기준)");
 
     // UTM 링크: 인스타 프로필(통합) 하나 + 게시물마다 자리별 작은 복사 버튼
     const utm = screen.getByRole("region", { name: "UTM 링크" });
@@ -211,11 +218,11 @@ describe("분석 이력 화면", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     fireEvent.click(within(utm).getByRole("button", { name: "복사 UTM 링크 복사" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost:5173/go/igprof22"));
-    const reelRow = screen.getByRole("button", { name: "고양이 종합백신 릴스 기록 수정" }).closest("tr")!;
+    const reelRow = screen.getByRole("button", { name: "고양이 종합백신 릴스 기록 수정" }).closest("li")!;
     fireEvent.click(within(reelRow).getByRole("button", { name: "스토리 UTM 링크 복사" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost:5173/go/abcd2345?s=story"));
     expect(within(reelRow).getByRole("button", { name: "광고 UTM 링크 복사" })).toBeInTheDocument();
-    const blogLike = screen.getByRole("button", { name: "고양이 종합백신 카드뉴스 기록 수정" }).closest("tr")!;
+    const blogLike = screen.getByRole("button", { name: "고양이 종합백신 카드뉴스 기록 수정" }).closest("li")!;
     expect(within(blogLike).queryByRole("button", { name: "본문 UTM 링크 복사" })).toBeNull();
 
     // [수정]: 입력칸이 기존 값으로 채워지고, 채널을 블로그로 바꾸면 형식이 블로그 포스팅으로 맞춰짐
@@ -232,6 +239,19 @@ describe("분석 이력 화면", () => {
     const patchCall = calls.find((c) => c.method === "PATCH")!;
     expect(patchCall.url).toBe("/api/admin/content/publications/1");
     expect(patchCall.body).toMatchObject({ channel: "instagram", format: "카드뉴스", post_url: "", memo: "" });
+  });
+});
+
+describe("지금 분석하기", () => {
+  test("버튼을 누르면 확인 후 분석을 시작하고, 도는 동안 버튼을 막고 안내를 보여 줌", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { calls } = login({});
+    at("/admin/content");
+    await screen.findByRole("region", { name: "관심도 요약" });
+    fireEvent.click(screen.getByRole("button", { name: "지금 분석하기" }));
+    expect(await screen.findByRole("button", { name: "분석 중…" })).toBeDisabled();
+    expect(screen.getByText(/분석 중이에요 — 키워드 조사 → 관심도/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/admin/content/analysis")).toBe(true);
   });
 });
 

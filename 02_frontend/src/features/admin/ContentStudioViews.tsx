@@ -2,7 +2,8 @@
 // 데이터랩 값은 상대지수(같은 키워드의 기간 비교)라 "검색량"이라고 쓰지 않습니다.
 import { useState, type ReactNode } from "react";
 import type { Publication } from "../../types/api";
-import { Card, Segmented } from "./adminUi";
+import { Card, SectionSwitches, Segmented } from "./adminUi";
+import { useSections } from "./useSections";
 import { LineChart } from "./charts";
 import { compareInterest, compareKeywords, compareTrend, mergeTrendWeeks } from "./contentStudioHistory";
 import { CONTENT_FORMATS, contentCards, formatLabel, statusTone, type ContentCard } from "./contentStudioModel";
@@ -223,7 +224,16 @@ function InterestCompare({ prev, rows, prevLabel }: { prev: string[][]; rows: st
   );
 }
 
+const INTEREST_SECTIONS = [
+  { key: "kpis", label: "요약 숫자" },
+  { key: "compare", label: "이전 분석 비교" },
+  { key: "top", label: "TOP 10" },
+  { key: "side", label: "급상승·검색 적음" },
+] as const;
+type InterestSection = (typeof INTEREST_SECTIONS)[number]["key"];
+
 export function InterestView({ rows, prev, prevLabel }: { rows: string[][]; prev?: string[][] | null; prevLabel?: string }) {
+  const [on, toggle] = useSections<InterestSection>("nj-admin-interest", { kpis: true, compare: true, top: true, side: false });
   const d = parseInterest(rows);
   if (!d || !d.items.length) return <Empty>관심도 분석 결과가 없어요. 시트 메뉴 [2. 관심도 · 우선순위 분석]을 실행해 주세요.</Empty>;
   const scored = d.items.filter((k) => k.score !== null);
@@ -244,7 +254,8 @@ export function InterestView({ rows, prev, prevLabel }: { rows: string[][]; prev
           "점수를 매길 수 있는 키워드가 아직 없어요."
         )}
       </p>
-      <Kpis
+      <SectionSwitches label="관심도 화면 구역" items={[...INTEREST_SECTIONS]} on={on} toggle={toggle} />
+      {on.kpis && <Kpis
         label="관심도 요약"
         items={[
           { title: "분석 키워드", value: d.items.length, unit: "개" },
@@ -253,13 +264,13 @@ export function InterestView({ rows, prev, prevLabel }: { rows: string[][]; prev
           { title: "상승 추세", value: up.length, unit: "개", help: "최근 4주 상대지수 +10% 이상" },
           { title: "검색 적음", value: low.length, unit: "개", help: "데이터 충분도 50% 미만 → 순위 제외" },
         ]}
-      />
-      {prev && <InterestCompare prev={prev} rows={rows} prevLabel={prevLabel} />}
-      <div className="adm-grid adm-grid--wide-left">
-        <Card title="관심도 TOP 10" desc="우선순위 점수 순 · 막대는 1위 대비 점수">
+      />}
+      {on.compare && prev && <InterestCompare prev={prev} rows={rows} prevLabel={prevLabel} />}
+      <div className={on.top && on.side ? "adm-grid adm-grid--wide-left" : "adm-studio"}>
+        {on.top && <Card title="관심도 TOP 10" desc="우선순위 점수 순 · 막대는 1위 대비 점수">
           <RankList items={top} empty="점수가 있는 키워드가 없어요." />
-        </Card>
-        <div className="adm-studio__side">
+        </Card>}
+        {on.side && <div className="adm-studio__side">
           <Card title="급상승 키워드" desc="상대지수가 평소보다 갑자기 오른 키워드">
             {rising.length ? (
               <ul className="adm-list">
@@ -290,7 +301,7 @@ export function InterestView({ rows, prev, prevLabel }: { rows: string[][]; prev
               <Empty>없어요.</Empty>
             )}
           </Card>
-        </div>
+        </div>}
       </div>
       <p className="adm-foot">상승률·급상승은 네이버 데이터랩 상대지수 기준(같은 키워드의 기간 비교)이며 실제 검색 건수가 아닙니다.</p>
     </div>
@@ -419,7 +430,16 @@ function TrendCompare({ prev, rows, prevLabel }: { prev: string[][]; rows: strin
   );
 }
 
+const TREND_SECTIONS = [
+  { key: "summary", label: "요약" },
+  { key: "compare", label: "이전·이후" },
+  { key: "weekly", label: "주간 추이" },
+  { key: "season", label: "계절 지수" },
+] as const;
+type TrendSection = (typeof TREND_SECTIONS)[number]["key"];
+
 export function TrendView({ rows, prev, prevLabel }: { rows: string[][]; prev?: string[][] | null; prevLabel?: string }) {
+  const [on, toggle] = useSections<TrendSection>("nj-admin-trend", { summary: true, compare: true, weekly: true, season: false });
   const d = parseTrend(rows);
   if (!d || !d.summary.length) return <Empty>검색 트렌드 결과가 없어요. 시트 메뉴 [4. 검색 트렌드 분석]을 실행해 주세요.</Empty>;
   const series = d.series.map((s, i) => ({
@@ -429,7 +449,8 @@ export function TrendView({ rows, prev, prevLabel }: { rows: string[][]; prev?: 
   }));
   return (
     <div className="adm-studio">
-      <section className="adm-kpis adm-kpis--studio" aria-label="키워드별 트렌드 요약">
+      <SectionSwitches label="트렌드 화면 구역" items={[...TREND_SECTIONS]} on={on} toggle={toggle} />
+      {on.summary && <section className="adm-kpis adm-kpis--studio" aria-label="키워드별 트렌드 요약">
         {d.summary.map((s) => (
           <article key={s.keyword} className="adm-kpi">
             <div className="adm-kpi__top">
@@ -447,9 +468,9 @@ export function TrendView({ rows, prev, prevLabel }: { rows: string[][]; prev?: 
             <p className="adm-kpi__help">최근 4주 vs 이전 4주 (상대지수)</p>
           </article>
         ))}
-      </section>
-      {prev && <TrendCompare prev={prev} rows={rows} prevLabel={prevLabel} />}
-      {series.length > 0 && !prev && (
+      </section>}
+      {on.compare && prev && <TrendCompare prev={prev} rows={rows} prevLabel={prevLabel} />}
+      {on.weekly && series.length > 0 && !(on.compare && prev) && (
         <Card title="주간 검색 추이" desc="상대지수 · 키워드끼리 높이를 비교하지 말고 각 선의 흐름만 보세요">
           {series.map((s) => (
             <div key={s.name} className="adm-trend-line">
@@ -462,7 +483,7 @@ export function TrendView({ rows, prev, prevLabel }: { rows: string[][]; prev?: 
           ))}
         </Card>
       )}
-      {d.season.length > 0 && (
+      {on.season && d.season.length > 0 && (
         <Card title="계절 지수" desc="1보다 크면 예년에 그 달 관심이 높았어요 (최근 5년 월간 상대지수)">
           <div className="adm-heat__wrap">
             <table className="adm-heat">

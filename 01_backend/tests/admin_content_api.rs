@@ -50,6 +50,11 @@ async fn fake_exec(State(f): State<FakeGas>, Json(body): Json<Value>) -> Respons
                 } })
             }
             Some("readSheet") => json!({ "ok": false, "error": { "code": "sheet_not_found" } }),
+            // 지금 분석하기 (runAll) — 실제로는 1~2분
+            Some("runAnalysis") => {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                json!({ "ok": true, "data": { "seconds": 61 } })
+            }
             _ => json!({ "ok": false, "error": { "code": "bad_request" } }),
         }
     };
@@ -232,4 +237,70 @@ async fn gas_problems_become_clear_errors_without_leaking_settings(pool: PgPool)
     .await;
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(r.error().contains("응답이 없습니다"));
+}
+
+#[sqlx::test]
+async fn run_analysis_on_demand_then_save_history(pool: PgPool) {
+    let (url, _fake) = start_fake_gas().await;
+    let app = app_with_gas(pool, Some(GasClient::new(&url, SECRET).unwrap()));
+
+    // 관리자만
+    register_verified(&app, "user@nyang.com").await;
+    let user = login(&app, "user@nyang.com", PW).await;
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/analysis").cookie(&user),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+
+    let boss = admin_cookie(&app).await;
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/analysis").cookie(&boss),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{:?}", r.body);
+    assert_eq!(r.body["running"], true);
+
+    // 도는 동안 또 누르면 409
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/analysis").cookie(&boss),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // 끝날 때까지 상태 확인
+    let mut last = serde_json::Value::Null;
+    for _ in 0..60 {
+        let r = send(
+            &app,
+            Req::new("GET", "/api/admin/content/analysis").cookie(&boss),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK);
+        if r.body["running"] == false {
+            last = r.body;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(last["ok"], true, "{last:?}");
+    assert!(last["message"].as_str().unwrap().contains("61초"));
+    // 분석이 끝나면 바뀐 탭을 이력으로 저장 (가짜 시트는 2_관심도분석 만 있음)
+    assert_eq!(last["changed_tabs"], 1);
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM content_sheet_snapshots")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+
+    // 방금 돌렸으면 잠깐 쉬어야 함 (데이터랩 한도 보호)
+    let r = send(
+        &app,
+        Req::new("POST", "/api/admin/content/analysis").cookie(&boss),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
 }

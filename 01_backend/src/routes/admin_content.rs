@@ -4,6 +4,8 @@
 //! - `GET /content/sheet?name=2_관심도분석` 탭 내용 (최대 500행 × 30열). 분석 탭(1~4)은 읽을 때 이력도 저장
 //! - `GET /content/snapshots?name=2_관심도분석` 그 탭의 분석 이력 (날짜 목록, 최신순)
 //! - `GET /content/snapshots/{id}` 이력 하나의 표 (`/content/sheet` 와 같은 모양)
+//! - `POST /content/analysis` 지금 분석하기 (GAS runAll: 키워드 조사 → 관심도 → 연관 → 트렌드). 202 로 바로 답하고 뒤에서 실행
+//! - `GET  /content/analysis` 분석 진행 상태 (화면이 몇 초마다 확인). 끝나면 바뀐 탭을 이력으로 저장
 //!
 //! 모든 핸들러는 `AdminUser` 로 매 요청 관리자 권한을 확인합니다. GAS 주소·비밀값은 응답·로그에 넣지 않습니다.
 
@@ -11,7 +13,10 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use chrono::{DateTime, Utc};
+use std::sync::Mutex;
+
+use axum::http::StatusCode;
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -84,6 +89,114 @@ fn map_err(e: GasError, sheet: Option<&str>) -> AppError {
             ),
         },
     }
+}
+
+/// 분석 실행 상태 (서버 한 대 기준, 메모리에만 둠 — 재시작하면 처음 상태)
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AnalysisJob {
+    pub running: bool,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
+    /// 마지막 실행 결과 (null = 아직 없음)
+    pub ok: Option<bool>,
+    /// 화면에 보여 줄 결과 문구
+    pub message: Option<String>,
+    /// 이번 분석으로 새로 저장된 이력 탭 수
+    pub changed_tabs: Option<usize>,
+}
+
+static JOB: Mutex<Option<AnalysisJob>> = Mutex::new(None);
+/// 다시 실행할 수 있기까지 (네이버 데이터랩 하루 호출 한도 보호)
+pub const ANALYSIS_COOLDOWN_MINUTES: i64 = 5;
+
+fn job() -> AnalysisJob {
+    JOB.lock()
+        .map(|j| j.clone().unwrap_or_default())
+        .unwrap_or_default()
+}
+
+fn set_job(f: impl FnOnce(&mut AnalysisJob)) {
+    if let Ok(mut g) = JOB.lock() {
+        let j = g.get_or_insert_with(AnalysisJob::default);
+        f(j);
+    }
+}
+
+/// `GET /api/admin/content/analysis`
+pub async fn analysis_status(_admin: AdminUser) -> Json<AnalysisJob> {
+    Json(job())
+}
+
+/// `POST /api/admin/content/analysis` — 202 + 상태. 이미 돌고 있으면 409, 방금 돌렸으면 429
+pub async fn start_analysis(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<(StatusCode, Json<AnalysisJob>), AppError> {
+    let gas = state.gas.clone().ok_or_else(|| {
+        AppError::Unavailable(
+            "Google Sheets 연결이 설정되지 않았습니다 (서버 GAS_WEBAPP_URL·GAS_WEBAPP_SECRET)"
+                .into(),
+        )
+    })?;
+    {
+        let mut g = JOB
+            .lock()
+            .map_err(|_| AppError::Internal("분석 상태 잠금 실패".into()))?;
+        let j = g.get_or_insert_with(AnalysisJob::default);
+        if j.running {
+            return Err(AppError::Conflict(
+                "이미 분석 중이에요. 끝나면 화면이 자동으로 바뀌어요".into(),
+            ));
+        }
+        if let Some(s) = j.started_at
+            && Utc::now() - s < Duration::minutes(ANALYSIS_COOLDOWN_MINUTES)
+        {
+            return Err(AppError::RateLimited(format!(
+                "분석은 {ANALYSIS_COOLDOWN_MINUTES}분에 한 번만 할 수 있어요 (네이버 데이터랩 호출 한도 보호)"
+            )));
+        }
+        *j = AnalysisJob {
+            running: true,
+            started_at: Some(Utc::now()),
+            ..AnalysisJob::default()
+        };
+    }
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        let result = gas.run_analysis().await;
+        let (ok, message, changed) = match result {
+            Ok(sec) => {
+                let n = content_history::snapshot_all(&gas, &pool).await;
+                (true, format!("분석을 마쳤어요 ({sec}초)"), Some(n))
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "콘텐츠 스튜디오 분석 실행 실패");
+                let msg = match &e {
+                    GasError::Remote(c) if c == "busy" => {
+                        "다른 분석(자동 실행 등)이 돌고 있어요. 잠시 후 다시 눌러 주세요"
+                            .to_string()
+                    }
+                    GasError::Remote(c) if c == "analysis_failed" => {
+                        "분석 중 오류가 났어요. Apps Script 실행 기록을 확인해 주세요".to_string()
+                    }
+                    GasError::Network(_) => {
+                        "Google Sheets 응답이 늦어요. 몇 분 뒤 [새로고침]으로 결과를 확인해 주세요"
+                            .to_string()
+                    }
+                    _ => "분석을 실행하지 못했어요 (GAS 웹앱 배포·설정 확인)".to_string(),
+                };
+                (false, msg, None)
+            }
+        };
+        set_job(|j| {
+            j.running = false;
+            j.finished_at = Some(Utc::now());
+            j.ok = Some(ok);
+            j.message = Some(message);
+            j.changed_tabs = changed;
+        });
+    });
+    Ok((StatusCode::ACCEPTED, Json(job())))
 }
 
 /// `GET /api/admin/content/sheets`
