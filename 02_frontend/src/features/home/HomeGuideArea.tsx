@@ -9,7 +9,7 @@ import { ROUTES } from "../../services/config/site";
 import { asset } from "../../services/config/env";
 import type { ServiceStats } from "../../types/api";
 import { CAT_HEAD_PATH, CAT_HEAD_VIEWBOX } from "../map/catShape";
-import { CAT_FRIENDLY, EXAMPLE_QUESTIONS, USAGE_TABS, type GuideTab } from "./homeContent";
+import { CAT_FRIENDLY, USAGE_TABS, type GuideTab } from "./homeContent";
 import { useServiceStats } from "./useServiceStats";
 
 const fmt = (n: number | undefined) => (typeof n === "number" ? n.toLocaleString("ko-KR") : "");
@@ -34,7 +34,7 @@ function SectionHead({ eyebrow, title, desc }: { eyebrow: string; title: ReactNo
 }
 
 /* ===== 처음 쓰기 전에 알아 두면 편한 것 (기능 사용법) ===== */
-export function UsageGuide({ onAsk }: { onAsk(q: string): void }) {
+export function UsageGuide() {
   const [tab, setTab] = useState<GuideTab>("chat");
   const cur = USAGE_TABS.find((t) => t.id === tab) ?? USAGE_TABS[0];
   return (
@@ -69,18 +69,7 @@ export function UsageGuide({ onAsk }: { onAsk(q: string): void }) {
                   </div>
                 ))}
               </dl>
-              {cur.id === "chat" && (
-                <div className="usage__ask">
-                  <p>이렇게 물어보세요 (누르면 상담창에 바로 들어가요)</p>
-                  <div className="usage__chips">
-                    {EXAMPLE_QUESTIONS.map((q) => (
-                      <button key={q} type="button" className="chip" onClick={() => onAsk(q)}>{q}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
               <p className={`usage__tip${cur.id === "emergency" ? " usage__tip--red" : ""}`}>{cur.tip}</p>
-              <UsageAction tab={cur.id} onAsk={onAsk} />
             </div>
             <div className="usage__art" aria-hidden="true"><UsageArt tab={cur.id} /></div>
           </div>
@@ -88,13 +77,6 @@ export function UsageGuide({ onAsk }: { onAsk(q: string): void }) {
       </div>
     </section>
   );
-}
-
-function UsageAction({ tab, onAsk }: { tab: GuideTab; onAsk(q: string): void }) {
-  if (tab === "chat") return <button type="button" className="btn btn--navy" onClick={() => onAsk("")}>AI 상담 시작하기</button>;
-  // 응급 호출 탭: 버튼 없이 안내만 (응급 호출은 헤더의 빨간 버튼 하나로 통일)
-  if (tab === "emergency") return null;
-  return <Link className="btn btn--navy" to={ROUTES.map}>{tab === "price" ? "진료비 비교하러 가기" : "병원 지도 열기"}</Link>;
 }
 
 function UsageArt({ tab }: { tab: GuideTab }) {
@@ -249,12 +231,12 @@ export function CatFriendly({ stats }: { stats: ServiceStats | null }) {
   );
 }
 
-/** 홈에 들어가는 묶음: 기능 사용법 → 노란 고양이. onAsk: 예시 질문을 상담창에 채워 여는 함수 (HomePage 의 HomeChat 과 연결) */
-export function HomeGuideArea({ onAsk }: { onAsk(q: string): void }) {
+/** 홈에 들어가는 묶음: 기능 사용법 → 노란 고양이 */
+export function HomeGuideArea() {
   const stats = useServiceStats();
   return (
     <div className="home-guide-area">
-      <UsageGuide onAsk={onAsk} />
+      <UsageGuide />
       <CatFriendly stats={stats} />
     </div>
   );

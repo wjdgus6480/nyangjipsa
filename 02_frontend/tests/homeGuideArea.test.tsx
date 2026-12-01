@@ -25,26 +25,26 @@ describe("홈 안내 영역", () => {
     expect(screen.queryByText(/황금/)).toBeNull();
   });
 
-  test("기능 사용법 탭: 탭을 누르면 그 기능 설명만 보이고, 지도·진료비 탭은 /map 으로", () => {
+  test("기능 사용법 탭: 탭을 누르면 그 기능 설명만 보이고, 칸 안에 다른 화면으로 가는 버튼은 없음", () => {
     renderHome();
     const tabs = within(screen.getByRole("tablist", { name: "기능 사용법" }));
     expect(tabs.getByRole("tab", { name: "AI 건강 상담" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("button", { name: "AI 상담 시작하기" })).toBeNull();
     fireEvent.click(tabs.getByRole("tab", { name: "병원 지도" }));
     expect(tabs.getByRole("tab", { name: "병원 지도" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel")).toHaveTextContent("노란 고양이는 고양이 친화병원");
-    expect(screen.getByRole("link", { name: "병원 지도 열기" })).toHaveAttribute("href", "/map");
+    expect(screen.queryByRole("link", { name: "병원 지도 열기" })).toBeNull();
     fireEvent.click(tabs.getByRole("tab", { name: "진료비 비교" }));
     expect(screen.getByRole("tabpanel")).toHaveTextContent("최대 4곳");
-    expect(screen.getByRole("link", { name: "진료비 비교하러 가기" })).toHaveAttribute("href", "/map");
+    expect(screen.queryByRole("link", { name: "진료비 비교하러 가기" })).toBeNull();
     fireEvent.click(tabs.getByRole("tab", { name: "응급 호출" }));
     expect(screen.getByRole("tabpanel")).toHaveTextContent("이름을 기준으로 추정");
   });
 
-  test("예시 질문을 누르면 떠 있는 상담창이 열리고 입력칸에 채워짐", () => {
+  test("AI 건강 상담 칸에는 예시 질문 버튼이 없음", () => {
     renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "어제부터 밥을 잘 안 먹어요" }));
-    expect(document.querySelector(".chat-float")).toHaveClass("is-open");
-    expect(document.querySelector<HTMLInputElement>("#chat input")!.value).toBe("어제부터 밥을 잘 안 먹어요");
+    expect(screen.queryByRole("button", { name: "어제부터 밥을 잘 안 먹어요" })).toBeNull();
+    expect(screen.queryByText(/이렇게 물어보세요/)).toBeNull();
   });
 
   test("노란 고양이: 지도로 가는 버튼, 인증 패널은 서비스 숫자로 희소성 비율을 계산", async () => {
