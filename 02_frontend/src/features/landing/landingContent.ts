@@ -46,6 +46,15 @@ export const HERO = {
   ctaSub: "예상 진료비 먼저 보기",
 } as const;
 
+/** 첫 화면 간호냥 옆에서 반복 재생하는 세로 소개 영상 (소리 없이 재생). 원본: 냥집사 랜딩페이지 영상.mp4 */
+export const HERO_VIDEO = {
+  src: "assets/landing/hero-video.mp4",
+  poster: "assets/landing/hero-video-poster.webp",
+  width: 720,
+  height: 1280,
+  label: "냥집사 소개 영상: 지도에서 내 주변 동물병원 찾기, 수의사 상담 안내, 병원과 비용을 한 번에 보는 화면",
+};
+
 export const HERO_MASCOT = {
   src: "assets/landing/mascot-standing.webp",
   width: 1008,

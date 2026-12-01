@@ -12,6 +12,7 @@
   --lp-night-2: #1E4A78;
   --lp-spring: cubic-bezier(.34, 1.56, .64, 1);
   min-height: 100vh;
+  overflow-x: clip; /* 옆에서 들어오는 연출 때문에 폰에서 가로로 밀리지 않게 (clip 이라 상단 고정은 그대로) */
   background: var(--white);
   color: var(--ink);
   font-family: "Noto Sans KR", var(--font);
@@ -80,28 +81,54 @@
 }
 
 /* ===== S1 첫 화면 ===== */
-.lp-hero { position: relative; overflow: hidden; background: linear-gradient(180deg, var(--lp-hero-bg) 0%, #E4F0FD 70%, var(--white) 100%); padding: 56px 0 104px; }
-.lp-hero__inner { position: relative; z-index: 1; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; gap: 40px; }
+/* 첫 화면은 상단(64px)을 뺀 화면 높이를 꽉 채움. 가로도 다른 섹션(1160px)보다 넓게 써서 시원하게 */
+.lp-hero {
+  --lp-video-h: clamp(360px, min(100svh - 64px - 150px, 42vw), 760px); /* 소개 영상 높이: 화면 높이·너비에 맞춤 */
+  position: relative; overflow: hidden;
+  display: grid; align-items: center;
+  min-height: calc(100svh - 64px);
+  background: linear-gradient(180deg, var(--lp-hero-bg) 0%, #E4F0FD 70%, var(--white) 100%);
+  padding: clamp(28px, 5svh, 56px) 0 clamp(72px, 10svh, 104px);
+}
+.lp-hero .lp-wrap { max-width: 1400px; padding: 0 clamp(20px, 4vw, 56px); }
+.lp-hero__inner { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(32px, 4vw, 72px); }
 .lp-pill { display: inline-flex; min-height: 34px; align-items: center; padding: 6px 16px; border-radius: 999px; background: rgba(255, 255, 255, .75); color: var(--navy); font-weight: 700; font-size: .88rem; overflow: hidden; }
 .lp-pill__text { display: inline-block; animation: lp-slide .5s ease both; }
 @keyframes lp-slide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .lp-hero__hook { margin-top: 18px; font-size: clamp(1.05rem, 1.6vw, 1.25rem); font-weight: 700; color: var(--lp-accent); }
-.lp-hero h1 { margin-top: 8px; font-size: clamp(2.1rem, 4.6vw, 3.4rem); font-weight: 800; }
+.lp-hero h1 { margin-top: 8px; font-size: clamp(2.1rem, 4.2vw, 4rem); font-weight: 800; }
 .lp-line { display: inline-block; white-space: nowrap; animation: lp-rise .8s var(--lp-spring) both; }
 .lp-line + br + .lp-line { animation-delay: .12s; }
 .lp-hero h1 em { font-style: normal; color: var(--lp-accent); background: linear-gradient(transparent 64%, rgba(139, 228, 255, .7) 64%) no-repeat 0 0 / 0% 100%; animation: lp-mark .7s .7s ease-out forwards; }
 @keyframes lp-rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
 @keyframes lp-mark { to { background-size: 100% 100%; } }
-.lp-hero__lead { margin-top: 16px; max-width: 34em; font-size: 1.08rem; color: #1E4566; }
+.lp-hero__lead { margin-top: 16px; max-width: 34em; font-size: clamp(1.02rem, 1.2vw, 1.18rem); color: #1E4566; }
 .lp-hero__chips { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .lp-hero__chips a { display: inline-block; padding: 7px 14px; border-radius: 999px; background: var(--white); border: 1.5px solid var(--sky); color: var(--navy); font-size: .9rem; font-weight: 600; text-decoration: none; transition: background .2s, transform .15s; }
 .lp-hero__chips a:hover { background: var(--sky-soft); transform: translateY(-1px); }
 .lp-hero__chips a:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
 .lp-hero__cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
 .lp-hero__trust { margin-top: 16px; font-size: .88rem; color: var(--navy); font-weight: 500; opacity: .85; }
-.lp-hero__art { position: relative; display: grid; justify-items: center; }
-.lp-mascot-wrap { position: relative; z-index: 2; width: min(100%, 360px); display: grid; justify-items: center; }
-.lp-hero__shot { position: absolute; z-index: 1; right: -24px; bottom: -40px; width: 300px; rotate: 3deg; }
+/* 오른쪽: 간호냥(앞) + 세로 소개 영상(뒤). 간호냥이 영상 왼쪽 아래에 살짝 걸쳐 섬 */
+.lp-hero__art { position: relative; display: flex; align-items: flex-end; justify-content: center; }
+.lp-mascot-wrap { position: relative; z-index: 2; width: clamp(180px, calc(var(--lp-video-h) * .42), 320px); margin-right: calc(var(--lp-video-h) * -.07); margin-bottom: -6px; display: grid; justify-items: center; }
+.lp-hero__video {
+  position: relative; z-index: 1; margin: 0; flex: none;
+  height: var(--lp-video-h); aspect-ratio: 9 / 16;
+  border-radius: clamp(20px, calc(var(--lp-video-h) * .045), 32px); overflow: hidden;
+  background: var(--white); border: 6px solid var(--white);
+  box-shadow: 0 24px 60px rgba(20, 54, 90, .18), 0 4px 14px rgba(20, 54, 90, .08);
+  animation: lp-rise .8s .2s var(--lp-spring) both;
+}
+.lp-hero__video video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.lp-hero__video-btn {
+  position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center;
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(20, 54, 90, .55); color: var(--white); backdrop-filter: blur(6px);
+  opacity: .75; transition: opacity .2s, background .2s;
+}
+.lp-hero__video:hover .lp-hero__video-btn, .lp-hero__video-btn:focus-visible { opacity: 1; background: var(--navy); }
+.lp-hero__video-btn:focus-visible { outline: 3px solid var(--white); outline-offset: 2px; }
 
 /* 구름 */
 .lp-hero__sky { position: absolute; inset: 0; pointer-events: none; }
@@ -355,12 +382,13 @@
 }
 @media (max-width: 900px) {
   .lp-section { padding: 72px 0; }
-  .lp-hero { padding: 36px 0 92px; }
-  .lp-hero__inner { grid-template-columns: 1fr; text-align: center; gap: 24px; }
+  /* 태블릿·모바일: 위에 간호냥+영상, 아래 글. 영상은 화면 높이의 절반쯤만 써서 제목이 첫 화면에 보이게 */
+  .lp-hero { --lp-video-h: clamp(280px, 46svh, 440px); min-height: 0; padding: 28px 0 88px; }
+  .lp-hero__inner { grid-template-columns: 1fr; text-align: center; gap: 28px; }
   .lp-hero__art { order: -1; }
-  .lp-mascot-wrap { width: min(70%, 280px); }
-  .lp-mascot-wrap .lp-bubble { justify-self: center; }
-  .lp-hero__shot { display: none; }
+  .lp-mascot-wrap { width: clamp(130px, calc(var(--lp-video-h) * .5), 220px); margin-right: calc(var(--lp-video-h) * -.08); }
+  .lp-mascot-wrap .lp-bubble { justify-self: center; font-size: .92rem; padding: 8px 12px; }
+  .lp-hero__video { border-width: 4px; }
   .lp-hero__chips, .lp-hero__cta { justify-content: center; }
   .lp-hero__lead { margin-left: auto; margin-right: auto; }
   .lp-questions__grid { grid-template-columns: 1fr; }
@@ -389,6 +417,11 @@
 }
 @media (max-width: 560px) {
   .lp-paws { display: none; }
+  /* 좁은 폰: 영상 높이를 화면 너비에도 맞춰서 간호냥+영상이 한 줄에 들어가게 */
+  .lp-hero { --lp-video-h: clamp(250px, min(40svh, 92vw), 380px); padding-top: 20px; }
+  .lp-hero__inner { gap: 20px; }
+  .lp-mascot-wrap .lp-bubble { justify-self: start; width: max-content; max-width: 200px; }
+  .lp-mascot-wrap { width: calc(var(--lp-video-h) * .38); }
   .lp-questions__list { grid-template-columns: 1fr; }
   .lp-reasons__list { grid-template-columns: 1fr; }
   .lp-btn--lg { width: 100%; }
