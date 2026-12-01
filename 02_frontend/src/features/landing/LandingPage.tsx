@@ -20,9 +20,9 @@ import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 import { useReveal } from "../../hooks/useReveal";
 import { scrollToSection } from "../../components/common/scroll";
 import type { ServiceStats } from "../../types/api";
-import { BRIDGES, FEE_URL, FINAL, HERO, HERO_MASCOT, QUESTIONS, SCREENS, type ValueKey } from "./landingContent";
-import { Bubble, BurstLayer, Bridge, PawIcon, PawProgress, Screen } from "./motion";
-import { useBurst, useMagnet, usePointerTilt, useRotating } from "./motionHooks";
+import { BRIDGES, FEE_URL, FINAL, HERO, HERO_MASCOT, HERO_VIDEO, QUESTIONS, type ValueKey } from "./landingContent";
+import { Bubble, BurstLayer, Bridge, PawIcon, PawProgress } from "./motion";
+import { canObserve, useBurst, useMagnet, usePointerTilt, useReducedMotion, useRotating } from "./motionHooks";
 import { Compare, Faq, FeeSpotlight, Reasons, Situations, Tour, Trust, Values } from "./landingSections";
 import { trackCta, trackLanding } from "./landingTrack";
 
@@ -184,7 +184,7 @@ function Hero({ stats }: { stats: ServiceStats | null }) {
         </div>
         <div className="lp-hero__art">
           <HeroMascot area={sectionRef} />
-          <Screen shot={SCREENS.map} eager className="lp-hero__shot" />
+          <HeroVideo />
         </div>
       </div>
       <a className="lp-scroll" href="#lp-questions" aria-label="아래로 이어서 보기">
@@ -226,6 +226,72 @@ function HeroMascot({ area }: { area: RefObject<HTMLElement | null> }) {
         <BurstLayer items={items} />
       </button>
     </div>
+  );
+}
+
+/** 첫 화면 소개 영상: 소리 없이 반복 재생, 화면 밖이면 멈춤, 버튼으로 멈춤/재생.
+ *  움직임 줄이기 설정이면 자동 재생하지 않고 대표 장면만 보여 줌(재생 버튼으로 볼 수 있음). */
+function HeroVideo() {
+  const ref = useRef<HTMLVideoElement>(null);
+  const reduce = useReducedMotion();
+  const [paused, setPaused] = useState(reduce);
+  const userPaused = useRef(reduce);
+
+  useEffect(() => {
+    userPaused.current = reduce;
+    const v = ref.current;
+    if (!v) return;
+    v.muted = true;
+    if (reduce) {
+      v.pause();
+      return;
+    }
+    if (!canObserve()) return;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) v.pause();
+      else if (!userPaused.current) void Promise.resolve(v.play()).catch(() => undefined);
+    });
+    io.observe(v);
+    return () => io.disconnect();
+  }, [reduce]);
+
+  const toggle = () => {
+    const v = ref.current;
+    if (!v) return;
+    if (v.paused) {
+      userPaused.current = false;
+      void Promise.resolve(v.play()).catch(() => undefined);
+    } else {
+      userPaused.current = true;
+      v.pause();
+    }
+  };
+
+  return (
+    <figure className="lp-hero__video">
+      <video
+        ref={ref}
+        src={asset(HERO_VIDEO.src)}
+        poster={asset(HERO_VIDEO.poster)}
+        width={HERO_VIDEO.width}
+        height={HERO_VIDEO.height}
+        aria-label={HERO_VIDEO.label}
+        muted
+        loop
+        playsInline
+        autoPlay={!reduce}
+        preload={reduce ? "none" : "auto"}
+        onPlay={() => setPaused(false)}
+        onPause={() => setPaused(true)}
+      />
+      <button type="button" className="lp-hero__video-btn" onClick={toggle} aria-label={paused ? "소개 영상 재생" : "소개 영상 멈춤"}>
+        {paused ? (
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" /></svg>
+        )}
+      </button>
+    </figure>
   );
 }
 
