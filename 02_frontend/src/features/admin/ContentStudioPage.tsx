@@ -1,22 +1,32 @@
-// 콘텐츠 스튜디오 (/admin/content) — 냥집사 마케팅 자동화(Google Sheets) 결과를 관리자 대시보드처럼 보여 줍니다 (읽기 전용).
+// 콘텐츠 스튜디오 (/admin/content) — 냥집사 마케팅 자동화(Google Sheets) 결과를 관리자 대시보드처럼 보여 줍니다.
 // 탭은 화면 이름(SHEET_LABELS)으로 보이지만, 백엔드·GAS 에는 실제 탭 이름(CONTENT_SHEETS)을 그대로 보냅니다.
 // 브라우저 → 백엔드(/api/admin/content/sheet, 관리자 확인) → GAS 웹앱 → Google Sheets. GAS 주소·비밀값은 서버에만 있습니다.
 // 보기: "대시보드"(탭별 핵심 숫자·순위·그래프·카드) / "표"(시트 그대로). 표 전체 복사는 TSV(시트·엑셀 붙여넣기용).
+// 분석 탭(1~4)은 GAS 가 다시 분석하면 시트를 덮어쓰므로, 서버가 저장한 이력으로 날짜별 조회·이전 분석과 비교를 합니다.
+// 성과 리포트는 냥집사 DB 의 발행 기록·성과 입력(ContentPerformance)으로 보여 줍니다.
 import { useEffect, useRef, useState } from "react";
-import { getAdminSheet } from "../../services/api/admin";
+import { getAdminSheet, getPublications, getSheetSnapshot, getSheetSnapshots } from "../../services/api/admin";
 import { isAbortError } from "../../services/api/client";
+import { SITE } from "../../services/config/site";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
-import type { AdminSheet } from "../../types/api";
-import { Segmented } from "./adminUi";
-import { CONTENT_SHEETS, SHEET_LABELS, columnName, fmtFetchedAt, sheetLabel, toTsv, type SheetName } from "./contentStudioModel";
-import { ContentView, InterestView, KeywordsView, RelatedView, ReportView, TrendView } from "./ContentStudioViews";
+import type { AdminSheet, Publication, SheetSnapshot } from "../../types/api";
+import { InstaIcon, Segmented } from "./adminUi";
+import { ContentPerformance, type PublishDraft } from "./ContentPerformance";
+import { kstDate, snapshotLabel, staleDays } from "./contentStudioHistory";
+import { CONTENT_SHEETS, HISTORY_SHEETS, SHEET_LABELS, columnName, fmtFetchedAt, sheetLabel, toTsv, type ContentCard, type SheetName } from "./contentStudioModel";
+import { ContentView, InterestView, KeywordsView, RelatedView, TrendView } from "./ContentStudioViews";
 
 /** 이 글자 수보다 긴 칸은 높이를 제한하고 칸 안에서 스크롤 */
 const LONG_CELL = 160;
 /** 처음 열었을 때 보여 줄 탭 */
 const FIRST_TAB: SheetName = "2_관심도분석";
+const REPORT_TAB: SheetName = "6_성과리포트";
 
 type View = "dashboard" | "table";
+/** 조회 날짜: 지금 시트(live) 또는 이력 id */
+type Pick = "live" | number;
+/** 비교 기준: 자동(바로 이전 분석) / 안 함 / 이력 id */
+type Compare = "auto" | "none" | number;
 
 /** 탭마다 한 줄 설명 */
 const TAB_HELP: Record<SheetName, string> = {
@@ -24,9 +34,12 @@ const TAB_HELP: Record<SheetName, string> = {
   "2_관심도분석": "네이버 데이터랩으로 매긴 키워드 관심도 순위",
   "3_연관키워드": "상위 키워드의 연관 키워드와 보호자 실제 질문",
   "4_검색트렌드": "상위 5개 키워드의 주간 추이와 계절 패턴",
-  "5_냥집사콘텐츠": "AI 가 만든 콘텐츠 초안 — 확인 후 복사해서 발행",
-  "6_성과리포트": "발행한 콘텐츠의 조회·저장·공유 기록",
+  "5_냥집사콘텐츠": "카드뉴스 · 릴스 · FAQ · 블로그 포스팅 초안 — 확인 후 복사해서 발행",
+  "6_성과리포트": "발행 기록과 1·7·30일 성과, 추적 링크 클릭",
 };
+
+const isHistoryTab = (t: SheetName) => HISTORY_SHEETS.includes(t);
+const todayKst = () => kstDate(new Date().toISOString());
 
 /** 클립보드에 글 복사. 권한이 없거나 오래된 브라우저면 숨긴 입력칸으로 복사 */
 async function copyText(text: string): Promise<boolean> {
@@ -62,6 +75,23 @@ export function ContentStudioPage() {
   const [done, setDone] = useState<{ n: number; error: string | null } | null>(null);
   const [copied, setCopied] = useState<{ key: string; ok: boolean } | null>(null);
   const copiedTimer = useRef<number | undefined>(undefined);
+  // 분석 이력: 탭별 날짜 목록, 이력 내용(id별), 탭별 조회 날짜·비교 기준
+  const [snaps, setSnaps] = useState<Partial<Record<SheetName, SheetSnapshot[]>>>({});
+  const [snapData, setSnapData] = useState<Record<number, AdminSheet>>({});
+  const [pick, setPick] = useState<Partial<Record<SheetName, Pick>>>({});
+  const [compare, setCompare] = useState<Partial<Record<SheetName, Compare>>>({});
+  const [draft, setDraft] = useState<PublishDraft | null>(null);
+  // 콘텐츠 탭: 어떤 초안을 이미 발행했는지 (발행 기록의 콘텐츠 행 번호)
+  const [published, setPublished] = useState<Publication[]>([]);
+
+  useEffect(() => {
+    if (tab !== "5_냥집사콘텐츠") return;
+    const ac = new AbortController();
+    getPublications(ac.signal)
+      .then((d) => setPublished(d.items))
+      .catch(() => {});
+    return () => ac.abort();
+  }, [tab]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -69,6 +99,11 @@ export function ContentStudioPage() {
       .then((res) => {
         setCache((prev) => ({ ...prev, [req.tab]: res }));
         setDone({ n: req.n, error: null });
+        // 지금 시트를 읽으면 서버가 이력을 저장하므로 날짜 목록도 다시 받음
+        if (isHistoryTab(req.tab))
+          getSheetSnapshots(req.tab, ac.signal)
+            .then((l) => setSnaps((p) => ({ ...p, [req.tab]: l.items })))
+            .catch(() => {});
       })
       .catch((e) => {
         if (!isAbortError(e)) setDone({ n: req.n, error: e instanceof Error ? e.message : "불러오지 못했습니다" });
@@ -96,18 +131,52 @@ export function ContentStudioPage() {
   };
   const copyLabel = (key: string, idle: string) => (copied?.key === key ? (copied.ok ? "복사했어요 ✓" : "복사 실패") : idle);
 
-  const data = cache[tab];
+  const publish = (c: ContentCard) => {
+    const format = (["카드뉴스", "릴스", "FAQ", "블로그"] as const).find((f) => f === c.format) ?? "기타";
+    setDraft({ keyword: c.keyword, format, contentRow: c.row });
+    setView("dashboard");
+    pickTab(REPORT_TAB);
+  };
+
+  // ---- 분석 이력: 지금 보는 분석과 비교 기준 ----
+  const history = isHistoryTab(tab) ? (snaps[tab] ?? []) : [];
+  const live = cache[tab];
+  const picked: Pick = pick[tab] ?? "live";
+  const viewedId = picked === "live" ? (live?.snapshot?.id ?? null) : picked;
+  const viewedIdx = viewedId === null ? -1 : history.findIndex((s) => s.id === viewedId);
+  const cmp: Compare = compare[tab] ?? "auto";
+  const compareSnap: SheetSnapshot | null =
+    cmp === "none" ? null : cmp === "auto" ? (viewedIdx >= 0 ? (history[viewedIdx + 1] ?? null) : null) : (history.find((s) => s.id === cmp) ?? null);
+  const need = [picked === "live" ? null : picked, compareSnap?.id ?? null].filter((x): x is number => x !== null && !snapData[x]);
+  const needKey = need.join(",");
+
+  useEffect(() => {
+    if (!needKey) return;
+    const ac = new AbortController();
+    needKey.split(",").forEach((id) =>
+      getSheetSnapshot(Number(id), ac.signal)
+        .then((d) => setSnapData((p) => ({ ...p, [Number(id)]: d })))
+        .catch(() => {}),
+    );
+    return () => ac.abort();
+  }, [needKey]);
+
+  const data = picked === "live" ? live : snapData[picked];
   const sheet = data?.sheet;
+  const prevRows = compareSnap ? (snapData[compareSnap.id]?.sheet.rows ?? null) : null;
+  const prevLabel = compareSnap ? snapshotLabel(compareSnap) : undefined;
   const loading = loadingTab === tab;
   const tabError = error?.tab === tab ? error.message : null;
   const cols = sheet ? Math.max(0, ...sheet.rows.map((r) => r.length)) : 0;
+  const latestSnap = history[0] ?? live?.snapshot ?? null;
+  const stale = isHistoryTab(tab) && picked === "live" ? staleDays(latestSnap, todayKst()) : null;
 
   return (
     <div className="adm-page">
       <header className="adm-head">
         <div>
           <h1>콘텐츠 스튜디오</h1>
-          <p className="adm-head__sub">네이버 검색 관심도로 고른 주제와 AI 콘텐츠 초안을 확인하고, 바로 복사해서 쓰세요. 시트 내용은 바뀌지 않아요.</p>
+          <p className="adm-head__sub">네이버 검색 관심도로 고른 주제와 AI 콘텐츠 초안을 확인하고, 발행한 뒤 성과를 기록하세요. 시트 내용은 바뀌지 않아요.</p>
         </div>
         <div className="adm-studio__head-actions">
           <p className="adm-sheet__meta" aria-live="polite">
@@ -115,12 +184,15 @@ export function ContentStudioPage() {
               <span role="status">Google Sheets 에서 불러오는 중…</span>
             ) : data ? (
               <>
-                마지막 조회 <b>{fmtFetchedAt(data.fetched_at)}</b>
+                {picked === "live" ? "마지막 조회" : "이력 저장"} <b>{fmtFetchedAt(data.fetched_at)}</b>
               </>
             ) : (
               <span className="adm-muted">아직 불러오지 않았어요</span>
             )}
           </p>
+          <a className="adm-btn adm-btn--ghost adm-btn--insta" href={SITE.instagram.url} target="_blank" rel="noreferrer noopener" aria-label={`냥집사 인스타그램 @${SITE.instagram.handle} 새 창으로 열기`}>
+            <InstaIcon /> 인스타그램
+          </a>
           <button type="button" className="adm-btn" onClick={() => load(tab)} disabled={loading} aria-busy={loading}>
             {loading ? "불러오는 중…" : "새로고침"}
           </button>
@@ -158,6 +230,51 @@ export function ContentStudioPage() {
         </div>
       </div>
 
+      {isHistoryTab(tab) && live && (
+        <section className="adm-history" aria-label="분석 이력">
+          <label>
+            조회 날짜
+            <select className="adm-select" value={String(picked)} onChange={(e) => setPick((p) => ({ ...p, [tab]: e.target.value === "live" ? "live" : Number(e.target.value) }))}>
+              <option value="live">최신 (지금 시트)</option>
+              {history.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {snapshotLabel(s)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            비교
+            <select
+              className="adm-select"
+              value={String(cmp)}
+              onChange={(e) => setCompare((p) => ({ ...p, [tab]: e.target.value === "auto" || e.target.value === "none" ? e.target.value : Number(e.target.value) }))}
+            >
+              <option value="auto">바로 이전 분석</option>
+              <option value="none">비교 안 함</option>
+              {history
+                .filter((s) => s.id !== viewedId)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {snapshotLabel(s)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <p className="adm-history__note">
+            분석 이력 <b>{history.length}개</b>
+            {history.length > 0 && <> · 첫 기록 {kstDate(history[history.length - 1].captured_at)}</>}
+            {cmp === "auto" && !compareSnap && <> · 이전 분석이 아직 없어요. GAS 가 다시 분석하면 자동으로 쌓이고 여기서 비교돼요.</>}
+          </p>
+        </section>
+      )}
+
+      {stale !== null && (
+        <div className="adm-alert is-error" role="alert">
+          <strong>분석이 {stale}일째 그대로예요.</strong> 마지막 분석 기간이 {latestSnap?.period_end ?? "확인 불가"} 에 끝났어요. GAS 자동 분석이 꺼져 있으면 시트 메뉴 [냥집사 마케팅] › [매주 월요일 자동 분석 + 리포트 켜기]를 한 번 눌러 주세요.
+        </div>
+      )}
+
       {tabError && (
         <div className="adm-alert is-error" role="alert">
           <strong>불러오지 못했어요.</strong> {tabError}
@@ -178,16 +295,19 @@ export function ContentStudioPage() {
         </div>
       )}
 
-      {sheet && (
+      {tab === REPORT_TAB && view === "dashboard" && (
+        <ContentPerformance sheetRows={cache[REPORT_TAB]?.sheet.rows ?? null} draft={draft} onDraftUsed={() => setDraft(null)} copy={(k, t) => void copy(k, t)} copyLabel={copyLabel} />
+      )}
+
+      {sheet && !(tab === REPORT_TAB && view === "dashboard") && (
         <div className={"adm-body" + (loading ? " is-stale" : "")}>
           {view === "dashboard" ? (
             <>
-              {tab === "1_키워드조사" && <KeywordsView rows={sheet.rows} />}
-              {tab === "2_관심도분석" && <InterestView rows={sheet.rows} />}
+              {tab === "1_키워드조사" && <KeywordsView rows={sheet.rows} prev={prevRows} prevLabel={prevLabel} />}
+              {tab === "2_관심도분석" && <InterestView rows={sheet.rows} prev={prevRows} prevLabel={prevLabel} />}
               {tab === "3_연관키워드" && <RelatedView rows={sheet.rows} copy={(k, t) => void copy(k, t)} copyLabel={copyLabel} />}
-              {tab === "4_검색트렌드" && <TrendView rows={sheet.rows} />}
-              {tab === "5_냥집사콘텐츠" && <ContentView rows={sheet.rows} copy={(k, t) => void copy(k, t)} copyLabel={copyLabel} />}
-              {tab === "6_성과리포트" && <ReportView rows={sheet.rows} />}
+              {tab === "4_검색트렌드" && <TrendView rows={sheet.rows} prev={prevRows} prevLabel={prevLabel} />}
+              {tab === "5_냥집사콘텐츠" && <ContentView rows={sheet.rows} copy={(k, t) => void copy(k, t)} copyLabel={copyLabel} onPublish={publish} published={published} />}
             </>
           ) : (
             <section className="adm-card">

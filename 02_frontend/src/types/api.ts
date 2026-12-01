@@ -638,6 +638,90 @@ export interface SheetTable {
 export interface AdminSheet {
   sheet: SheetTable;
   fetched_at: string;
+  /** 분석 탭(1~4)이면 이 내용이 저장된 이력 (content_history.rs SnapshotMeta) */
+  snapshot?: SheetSnapshot | null;
+}
+
+/** 분석 이력 하나 (시트 내용이 바뀔 때마다 1개) */
+export interface SheetSnapshot {
+  id: number;
+  sheet_name: string;
+  /** 시트 제목의 분석 기간 (YYYY-MM-DD) */
+  period_start: string | null;
+  period_end: string | null;
+  /** 이 내용을 처음 본 시각 / 마지막으로 다시 확인한 시각 (UTC ISO) */
+  captured_at: string;
+  last_seen_at: string;
+}
+
+export interface SheetSnapshotList {
+  items: SheetSnapshot[];
+}
+
+// ---------- 콘텐츠 발행 기록·성과 (routes/admin_publish.rs) ----------
+export type PublishChannel = "instagram" | "blog" | "homepage" | "etc";
+export type PublishFormat = "카드뉴스" | "릴스" | "FAQ" | "블로그" | "기타";
+
+/** 그날까지의 누적 성과 (인스타그램 인사이트 등에서 본 값) */
+export interface PublicationMetric {
+  measured_on: string;
+  views: number | null;
+  reach: number | null;
+  likes: number | null;
+  comments: number | null;
+  saves: number | null;
+  shares: number | null;
+  profile_visits: number | null;
+  source: "manual" | "instagram_api";
+}
+
+export interface Publication {
+  id: number;
+  code: string;
+  published_on: string;
+  channel: PublishChannel;
+  format: PublishFormat;
+  keyword: string;
+  content_row: number | null;
+  post_url: string | null;
+  landing_path: string;
+  memo: string | null;
+  created_at: string;
+  /** 추적 링크 클릭 누계 (자동) */
+  clicks_total: number;
+  /** 추적 링크 ({사이트}/go/{code}) */
+  tracking_url: string;
+  metrics: PublicationMetric[];
+}
+
+export interface PublicationList {
+  /** 한국 기준 오늘 (YYYY-MM-DD) */
+  today: string;
+  items: Publication[];
+  /** 최근 120일 추적 링크 클릭 (한국 날짜별) */
+  clicks_daily: { publication_id: number; day: string; clicks: number }[];
+}
+
+export interface NewPublication {
+  published_on: string;
+  channel: PublishChannel;
+  format: PublishFormat;
+  keyword: string;
+  content_row?: number;
+  post_url?: string;
+  landing_path?: string;
+  memo?: string;
+}
+
+export interface MetricInput {
+  measured_on: string;
+  views?: number;
+  reach?: number;
+  likes?: number;
+  comments?: number;
+  saves?: number;
+  shares?: number;
+  profile_visits?: number;
 }
 
 // ---------- 1:1 문의 (routes/inquiries.rs) ----------

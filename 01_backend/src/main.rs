@@ -120,6 +120,17 @@ async fn main() -> anyhow::Result<()> {
         (Some(url), Some(secret)) => {
             state = state.with_gas(nyangjipsa_api::gas::GasClient::new(url, secret)?);
             tracing::info!("콘텐츠 스튜디오 Google Sheets 연동 켜짐");
+            // 분석 탭(1~4)을 주기적으로 읽어 바뀐 결과를 이력으로 저장 (관리자가 화면을 열지 않아도 쌓이도록)
+            if let (Some(gas), h) = (state.gas.clone(), config.content_snapshot_hours)
+                && h > 0
+            {
+                nyangjipsa_api::content_history::spawn_scheduler(
+                    gas,
+                    state.pool.clone(),
+                    Duration::from_secs(h * 3600),
+                );
+                tracing::info!("콘텐츠 스튜디오 분석 이력 저장: {h}시간마다");
+            }
         }
         _ => tracing::info!(
             "콘텐츠 스튜디오 Google Sheets 연동 꺼짐 (GAS_WEBAPP_URL·GAS_WEBAPP_SECRET 없음)"

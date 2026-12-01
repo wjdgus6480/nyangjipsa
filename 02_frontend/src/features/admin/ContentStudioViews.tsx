@@ -1,19 +1,12 @@
 // 콘텐츠 스튜디오 "대시보드 보기" — 탭마다 핵심 숫자 + 카드 (기존 관리자 대시보드와 같은 카드·색·간격)
 // 데이터랩 값은 상대지수(같은 키워드의 기간 비교)라 "검색량"이라고 쓰지 않습니다.
 import { useState, type ReactNode } from "react";
+import type { Publication } from "../../types/api";
 import { Card, Segmented } from "./adminUi";
 import { LineChart } from "./charts";
-import { contentCards, statusTone } from "./contentStudioModel";
-import {
-  fmtRate,
-  parseInterest,
-  parseKeywords,
-  parseRelated,
-  parseReport,
-  parseTrend,
-  sum,
-  type InterestItem,
-} from "./contentStudioParse";
+import { compareInterest, compareKeywords, compareTrend, mergeTrendWeeks } from "./contentStudioHistory";
+import { CONTENT_FORMATS, contentCards, formatLabel, statusTone, type ContentCard } from "./contentStudioModel";
+import { fmtRate, parseInterest, parseKeywords, parseRelated, parseTrend, type InterestItem } from "./contentStudioParse";
 
 type Copy = (key: string, text: string) => void;
 type CopyLabel = (key: string, idle: string) => string;
@@ -61,8 +54,9 @@ function RiskBadge({ risk }: { risk: string }) {
 
 /* ---------------- 키워드 조사 ---------------- */
 
-export function KeywordsView({ rows }: { rows: string[][] }) {
+export function KeywordsView({ rows, prev, prevLabel }: { rows: string[][]; prev?: string[][] | null; prevLabel?: string }) {
   const items = parseKeywords(rows);
+  const diff = prev ? compareKeywords(prev, rows) : null;
   if (!items.length) return <Empty>키워드가 없어요. 시트 메뉴 [냥집사 마케팅] &gt; [0. 처음 준비]를 실행해 주세요.</Empty>;
   const used = items.filter((k) => k.use);
   const fields = [...new Set(items.map((k) => k.field))];
@@ -78,6 +72,31 @@ export function KeywordsView({ rows }: { rows: string[][] }) {
           { title: "확인 필요", value: issues.length, unit: "개", help: "중복·등급 누락 등 검사 결과" },
         ]}
       />
+      {diff && (
+        <Card title="이전 조사와 달라진 점" desc={`비교 기준: ${prevLabel ?? "이전 분석"}`}>
+          {diff.added.length + diff.removed.length + diff.useChanged.length === 0 ? (
+            <Empty>키워드 목록이 같아요.</Empty>
+          ) : (
+            <ul className="adm-list">
+              {diff.added.length > 0 && (
+                <li>
+                  <strong>추가 {diff.added.length}개</strong> <span>{diff.added.join(" · ")}</span>
+                </li>
+              )}
+              {diff.removed.length > 0 && (
+                <li>
+                  <strong>빠짐 {diff.removed.length}개</strong> <span>{diff.removed.join(" · ")}</span>
+                </li>
+              )}
+              {diff.useChanged.length > 0 && (
+                <li>
+                  <strong>사용 여부 바뀜</strong> <span>{diff.useChanged.join(" · ")}</span>
+                </li>
+              )}
+            </ul>
+          )}
+        </Card>
+      )}
       <div className="adm-grid">
         {fields.map((f) => (
           <Card key={f} title={f} desc={`${items.filter((k) => k.field === f).length}개`}>
@@ -132,7 +151,79 @@ function RankList({ items, empty }: { items: InterestItem[]; empty: string }) {
   );
 }
 
-export function InterestView({ rows }: { rows: string[][] }) {
+function MoveBadge({ move, isNew }: { move: number | null; isNew: boolean }) {
+  if (isNew) return <span className="adm-move is-new">NEW</span>;
+  if (move === null) return null;
+  if (move === 0) return <span className="adm-move is-flat">–</span>;
+  return (
+    <span className={`adm-move ${move > 0 ? "is-up" : "is-down"}`}>
+      {move > 0 ? "▲" : "▼"}
+      {Math.abs(move)}
+      <span className="sr-only">{move > 0 ? "계단 오름" : "계단 내림"}</span>
+    </span>
+  );
+}
+
+function InterestCompare({ prev, rows, prevLabel }: { prev: string[][]; rows: string[][]; prevLabel?: string }) {
+  const [all, setAll] = useState(false);
+  const changes = compareInterest(prev, rows);
+  const focus = changes.filter((c) => c.selected || c.wasSelected || c.isNew);
+  const list = all ? changes : focus;
+  const ups = changes.filter((c) => (c.move ?? 0) > 0 || c.isNew);
+  const newly = changes.filter((c) => c.selected && !c.wasSelected).map((c) => c.keyword);
+  const out = changes.filter((c) => !c.selected && c.wasSelected).map((c) => c.keyword);
+  return (
+    <Card title="이전 분석과 비교" desc={`비교 기준: ${prevLabel ?? "이전 분석"} · 순위는 점수가 있는 키워드끼리`}>
+      <p className="adm-insight">
+        순위가 오른 키워드 <b>{ups.length}개</b>
+        {newly.length > 0 && (
+          <>
+            {" "}
+            · 새로 콘텐츠 후보가 된 키워드 <b>{newly.join(", ")}</b>
+          </>
+        )}
+        {out.length > 0 && <> · 후보에서 빠진 키워드 {out.join(", ")}</>}
+      </p>
+      <div className="adm-sheet__wrap">
+        <table className="adm-sheet__table" aria-label="순위 변동">
+          <thead>
+            <tr>
+              {["키워드", "이전 순위", "지금 순위", "변동", "이전 점수", "지금 점수"].map((h) => (
+                <th key={h} scope="col">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((c) => (
+              <tr key={c.keyword} className={c.dropped ? "is-dim" : undefined}>
+                <td>
+                  {c.keyword}
+                  {c.selected && <span className="adm-tag">후보</span>}
+                </td>
+                <td>{c.prevRank ?? "—"}</td>
+                <td>{c.dropped ? "순위 밖" : (c.rank ?? "—")}</td>
+                <td>
+                  <MoveBadge move={c.move} isNew={c.isNew} />
+                </td>
+                <td>{c.prevScore?.toFixed(3) ?? "—"}</td>
+                <td>{c.score?.toFixed(3) ?? "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {focus.length < changes.length && (
+        <button type="button" className="adm-btn adm-btn--ghost adm-btn--sm adm-more" onClick={() => setAll((v) => !v)} aria-expanded={all}>
+          {all ? "콘텐츠 후보 관련만 보기" : `전체 ${changes.length}개 보기`}
+        </button>
+      )}
+    </Card>
+  );
+}
+
+export function InterestView({ rows, prev, prevLabel }: { rows: string[][]; prev?: string[][] | null; prevLabel?: string }) {
   const d = parseInterest(rows);
   if (!d || !d.items.length) return <Empty>관심도 분석 결과가 없어요. 시트 메뉴 [2. 관심도 · 우선순위 분석]을 실행해 주세요.</Empty>;
   const scored = d.items.filter((k) => k.score !== null);
@@ -163,6 +254,7 @@ export function InterestView({ rows }: { rows: string[][] }) {
           { title: "검색 적음", value: low.length, unit: "개", help: "데이터 충분도 50% 미만 → 순위 제외" },
         ]}
       />
+      {prev && <InterestCompare prev={prev} rows={rows} prevLabel={prevLabel} />}
       <div className="adm-grid adm-grid--wide-left">
         <Card title="관심도 TOP 10" desc="우선순위 점수 순 · 막대는 1위 대비 점수">
           <RankList items={top} empty="점수가 있는 키워드가 없어요." />
@@ -259,7 +351,75 @@ export function RelatedView({ rows, copy, copyLabel }: { rows: string[][]; copy:
 
 /* ---------------- 검색 트렌드 ---------------- */
 
-export function TrendView({ rows }: { rows: string[][] }) {
+function TrendCompare({ prev, rows, prevLabel }: { prev: string[][]; rows: string[][]; prevLabel?: string }) {
+  const changes = compareTrend(prev, rows);
+  const merged = mergeTrendWeeks(prev, rows);
+  return (
+    <>
+      <Card title="이전 · 이후 비교" desc={`비교 기준: ${prevLabel ?? "이전 분석"} · 최근 4주 vs 이전 4주 상대지수 상승률`}>
+        <div className="adm-sheet__wrap">
+          <table className="adm-sheet__table" aria-label="트렌드 이전 이후">
+            <thead>
+              <tr>
+                {["키워드", "이전 분석", "지금 분석", "흐름"].map((h) => (
+                  <th key={h} scope="col">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {changes.map((c) => (
+                <tr key={c.keyword}>
+                  <td>{c.keyword}</td>
+                  <td>
+                    {fmtRate(c.prevGrowth)} {c.prevJudge && <TrendBadge trend={c.prevJudge} />}
+                  </td>
+                  <td>
+                    {c.judge ? (
+                      <>
+                        {fmtRate(c.growth)} <TrendBadge trend={c.judge} />
+                      </>
+                    ) : (
+                      <span className="adm-muted">이번 상위 5개에서 빠짐</span>
+                    )}
+                  </td>
+                  <td>{c.prevJudge && c.judge ? (c.prevJudge === c.judge ? "그대로" : `${c.prevJudge} → ${c.judge}`) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      {merged.weeks.length > 0 && (
+        <Card title="이어 붙인 주간 추이" desc="이전 분석에만 있는 주를 앞에 붙였어요 · 분석마다 상대지수 기준(최대값 100)이 조금 다를 수 있어요">
+          {merged.series.map((s, i) => (
+            <div key={s.keyword} className="adm-trend-line">
+              <p className="adm-trend-line__name">
+                <i style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }} />
+                {s.keyword} <small className="adm-muted">{merged.weeks.length}주</small>
+              </p>
+              <LineChart
+                series={[
+                  {
+                    name: s.keyword,
+                    color: SERIES_COLORS[i % SERIES_COLORS.length],
+                    data: s.values.map((v, j) => ({ label: merged.weeks[j], range: `${merged.weeks[j]} · ${s.fromPrev[j] ? "이전 분석" : "지금 분석"}`, value: v ?? 0 })),
+                  },
+                ]}
+                unit=""
+                height={140}
+                label={`${s.keyword} 이어 붙인 주간 상대지수`}
+              />
+            </div>
+          ))}
+        </Card>
+      )}
+    </>
+  );
+}
+
+export function TrendView({ rows, prev, prevLabel }: { rows: string[][]; prev?: string[][] | null; prevLabel?: string }) {
   const d = parseTrend(rows);
   if (!d || !d.summary.length) return <Empty>검색 트렌드 결과가 없어요. 시트 메뉴 [4. 검색 트렌드 분석]을 실행해 주세요.</Empty>;
   const series = d.series.map((s, i) => ({
@@ -288,7 +448,8 @@ export function TrendView({ rows }: { rows: string[][] }) {
           </article>
         ))}
       </section>
-      {series.length > 0 && (
+      {prev && <TrendCompare prev={prev} rows={rows} prevLabel={prevLabel} />}
+      {series.length > 0 && !prev && (
         <Card title="주간 검색 추이" desc="상대지수 · 키워드끼리 높이를 비교하지 말고 각 선의 흐름만 보세요">
           {series.map((s) => (
             <div key={s.name} className="adm-trend-line">
@@ -341,36 +502,75 @@ export function TrendView({ rows }: { rows: string[][] }) {
 
 /* ---------------- 콘텐츠 ---------------- */
 
-const STATUS_FILTERS = ["전체", "검수 대기", "보류", "생성 실패"] as const;
+const STATUS_FILTERS = ["전체", "검수 대기", "보류", "생성 실패", "발행함"] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number];
+type FormatTab = (typeof CONTENT_FORMATS)[number];
 
-export function ContentView({ rows, copy, copyLabel }: { rows: string[][]; copy: Copy; copyLabel: CopyLabel }) {
+const CHANNEL_SHORT: Record<string, string> = { instagram: "인스타", blog: "블로그", homepage: "홈페이지", etc: "기타" };
+
+export function ContentView({
+  rows,
+  copy,
+  copyLabel,
+  onPublish,
+  published = [],
+}: {
+  rows: string[][];
+  copy: Copy;
+  copyLabel: CopyLabel;
+  onPublish: (c: ContentCard) => void;
+  /** 발행 기록 (콘텐츠 행 번호가 같은 초안에 "발행함" 표시 — 같은 초안을 두 번 발행하지 않게) */
+  published?: Publication[];
+}) {
+  const [format, setFormat] = useState<FormatTab>("카드뉴스");
   const [filter, setFilter] = useState<StatusFilter>("전체");
-  const cards = contentCards(rows);
-  if (!cards.length) return <Empty>아직 만든 콘텐츠가 없어요. 시트 메뉴 [냥집사 마케팅] &gt; [5. 냥집사 콘텐츠 만들기]를 실행해 주세요.</Empty>;
-  const count = (s: string) => cards.filter((c) => c.status === s).length;
-  const shown = filter === "전체" ? cards : cards.filter((c) => c.status === filter);
+  const all = contentCards(rows);
+  if (!all.length) return <Empty>아직 만든 콘텐츠가 없어요. 시트 메뉴 [냥집사 마케팅] &gt; [5. 냥집사 콘텐츠 만들기]를 실행해 주세요.</Empty>;
+  // 결과는 카드뉴스 · 릴스 · FAQ · 블로그 포스팅 4가지만 (예전 형식 SNS·커뮤니티는 숨김)
+  const cards = all.filter((c) => (CONTENT_FORMATS as readonly string[]).includes(c.format));
+  const hidden = all.length - cards.length;
+  const ofFormat = (f: string) => cards.filter((c) => c.format === f);
+  const inFormat = ofFormat(format);
+  const pubsOf = (row: number) => published.filter((p) => p.content_row === row);
+  const matches = (c: ContentCard, s: StatusFilter) => (s === "발행함" ? pubsOf(c.row).length > 0 : c.status === s);
+  const count = (s: StatusFilter) => inFormat.filter((c) => matches(c, s)).length;
+  const shown = filter === "전체" ? inFormat : inFormat.filter((c) => matches(c, filter));
   return (
     <div className="adm-studio">
       <Kpis
         label="콘텐츠 요약"
-        items={[
-          { title: "전체 콘텐츠", value: cards.length, unit: "건" },
-          { title: "검수 대기", value: count("검수 대기"), unit: "건", star: true, help: "확인 후 복사해서 발행" },
-          { title: "보류", value: count("보류"), unit: "건", help: "자동 검사에 걸림 (금지 표현·가격·근거 없는 수치)" },
-          { title: "생성 실패", value: count("생성 실패"), unit: "건" },
-        ]}
+        items={CONTENT_FORMATS.map((f) => ({
+          title: formatLabel(f),
+          value: ofFormat(f).length,
+          unit: "건",
+          star: f === format,
+          help: `검수 대기 ${ofFormat(f).filter((c) => c.status === "검수 대기").length} · 보류 ${ofFormat(f).filter((c) => c.status === "보류").length}`,
+        }))}
       />
-      <div className="adm-studio__filter">
+      <div className="adm-studio__filter adm-studio__filter--split">
+        <Segmented
+          label="콘텐츠 형식"
+          value={format}
+          options={CONTENT_FORMATS.map((f) => ({ value: f, label: `${formatLabel(f)} ${ofFormat(f).length}` }))}
+          onChange={(f) => {
+            setFormat(f);
+            setFilter("전체");
+          }}
+        />
         <Segmented
           label="상태로 보기"
           value={filter}
-          options={STATUS_FILTERS.map((s) => ({ value: s, label: s === "전체" ? `전체 ${cards.length}` : `${s} ${count(s)}` }))}
+          options={STATUS_FILTERS.map((s) => ({ value: s, label: s === "전체" ? `전체 ${inFormat.length}` : `${s} ${count(s)}` }))}
           onChange={setFilter}
         />
       </div>
+      {hidden > 0 && <p className="adm-foot">예전 형식(SNS·커뮤니티) {hidden}건은 숨겼어요. 표 보기에서 볼 수 있어요.</p>}
       {shown.length === 0 ? (
-        <Empty>이 상태의 콘텐츠가 없어요.</Empty>
+        <Empty>
+          {inFormat.length === 0
+            ? `${formatLabel(format)} 초안이 아직 없어요. GAS 코드를 업데이트한 뒤 시트 메뉴 [5. 냥집사 콘텐츠 만들기]를 실행하면 생겨요.`
+            : "이 상태의 콘텐츠가 없어요."}
+        </Empty>
       ) : (
         <ul className="adm-cards" aria-label="콘텐츠 목록">
           {shown.map((c) => {
@@ -379,13 +579,23 @@ export function ContentView({ rows, copy, copyLabel }: { rows: string[][]; copy:
               <li key={key} className="adm-ccard">
                 <div className="adm-ccard__head">
                   <div className="adm-ccard__title">
-                    <span className="adm-ccard__format">{c.format || "형식 없음"}</span>
+                    <span className="adm-ccard__format">{formatLabel(c.format)}</span>
                     <strong>{c.keyword}</strong>
                     <span className={`adm-status is-${statusTone(c.status)}`}>{c.status || "상태 없음"}</span>
+                    {pubsOf(c.row).map((p) => (
+                      <span key={p.id} className="adm-status is-ok" title={p.post_url ?? undefined}>
+                        발행함 {p.published_on.slice(5).replace("-", "/")} {CHANNEL_SHORT[p.channel] ?? p.channel}
+                      </span>
+                    ))}
                   </div>
-                  <button type="button" className="adm-btn" onClick={() => copy(key, c.body)} disabled={!c.body} aria-label={`${c.keyword} ${c.format} 내용 복사`}>
-                    {copyLabel(key, "내용 복사")}
-                  </button>
+                  <div className="adm-ccard__actions">
+                    <button type="button" className="adm-btn adm-btn--ghost" onClick={() => onPublish(c)} disabled={!c.body} aria-label={`${c.keyword} ${c.format} 발행 기록하기`}>
+                      발행 기록하기
+                    </button>
+                    <button type="button" className="adm-btn" onClick={() => copy(key, c.body)} disabled={!c.body} aria-label={`${c.keyword} ${c.format} 내용 복사`}>
+                      {copyLabel(key, "내용 복사")}
+                    </button>
+                  </div>
                 </div>
                 {c.body ? <div className="adm-ccard__body">{c.body}</div> : <p className="adm-muted">내용이 없어요 ({c.check || "생성 실패"})</p>}
                 <dl className="adm-ccard__meta">
@@ -423,70 +633,6 @@ export function ContentView({ rows, copy, copyLabel }: { rows: string[][]; copy:
           })}
         </ul>
       )}
-    </div>
-  );
-}
-
-/* ---------------- 성과 리포트 ---------------- */
-
-export function ReportView({ rows }: { rows: string[][] }) {
-  const pubs = parseReport(rows);
-  const total = (k: "views" | "saves" | "shares" | "clicks") => sum(pubs.map((p) => p[k]));
-  const fmt = (n: number | null) => (n === null ? "—" : n.toLocaleString("ko-KR"));
-  return (
-    <div className="adm-studio">
-      <Kpis
-        label="성과 요약"
-        items={[
-          { title: "발행", value: pubs.length, unit: "건", star: true },
-          { title: "조회", value: fmt(total("views")) },
-          { title: "저장", value: fmt(total("saves")) },
-          { title: "공유", value: fmt(total("shares")) },
-          { title: "클릭", value: fmt(total("clicks")) },
-        ]}
-      />
-      <Card title="발행 기록" desc="시트 '6_성과리포트' 탭에 발행일·채널·URL·조회 수를 적으면 여기에 모여요">
-        {pubs.length === 0 ? (
-          <Empty>아직 발행 기록이 없어요. 콘텐츠를 발행한 뒤 시트에 한 줄씩 적어 주세요.</Empty>
-        ) : (
-          <div className="adm-sheet__wrap">
-            <table className="adm-sheet__table">
-              <thead>
-                <tr>
-                  {["발행일", "키워드", "형식", "채널", "조회", "저장", "공유", "클릭", "링크"].map((h) => (
-                    <th key={h} scope="col">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pubs.map((p, i) => (
-                  <tr key={i}>
-                    <td>{p.date}</td>
-                    <td>{p.keyword}</td>
-                    <td>{p.format}</td>
-                    <td>{p.channel}</td>
-                    <td>{fmt(p.views)}</td>
-                    <td>{fmt(p.saves)}</td>
-                    <td>{fmt(p.shares)}</td>
-                    <td>{fmt(p.clicks)}</td>
-                    <td>
-                      {/^https?:\/\//.test(p.url) ? (
-                        <a href={p.url} target="_blank" rel="noreferrer noopener">
-                          열기
-                        </a>
-                      ) : (
-                        p.url
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
     </div>
   );
 }

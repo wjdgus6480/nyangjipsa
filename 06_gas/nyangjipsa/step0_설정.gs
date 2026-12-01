@@ -91,7 +91,7 @@ const SETTINGS_LAYOUT = [
   ['질문 제목 수', 10, '기준 키워드마다 모을 지식iN 질문 제목 수 (FAQ 참고용)'],
   ['■ 콘텐츠 만들기 (5단계, NVIDIA)'],
   ['콘텐츠 키워드 수', 1, '한 번에 콘텐츠를 만들 상위 키워드 수 (AI 호출 = 키워드 수 × 형식 수)'],
-  ['콘텐츠 형식', 'FAQ,카드뉴스,릴스,SNS,커뮤니티', '만들 형식 (쉼표로 구분)'],
+  ['콘텐츠 형식', '카드뉴스,릴스,FAQ,블로그', '만들 형식 (쉼표로 구분: 카드뉴스·릴스·FAQ·블로그)'],
   ['콘텐츠 말투', '따뜻하고 차분한 존댓말, 보호자를 안심시키는 말투', 'AI 에게 알려 줄 말투'],
   ['한 번 실행 최대 AI 호출', 10, '구글 6분 실행 제한 보호 (넘으면 다음 실행에서 이어서)'],
 ];
@@ -482,8 +482,8 @@ function seriesStats_(m, endUtc, days) {
 
 /* ---------------- NVIDIA (기존 유지) ---------------- */
 
-/** NVIDIA AI API 호출 */
-function callNvidia(prompt) {
+/** NVIDIA AI API 호출 (maxTokens 를 주면 그 형식만 출력 한도를 바꿈, 예: 블로그) */
+function callNvidia(prompt, maxTokens) {
   const key = getProp('NVIDIA_API_KEY');
   const startTime = new Date().getTime();
   const payload = {
@@ -491,7 +491,7 @@ function callNvidia(prompt) {
     messages: [{ role: 'user', content: prompt }],
     temperature: NVIDIA_TEMPERATURE,
     top_p: NVIDIA_TOP_P,
-    max_tokens: NVIDIA_MAX_TOKENS,
+    max_tokens: maxTokens || NVIDIA_MAX_TOKENS,
     stream: false,
     chat_template_kwargs: { enable_thinking: false },
   };

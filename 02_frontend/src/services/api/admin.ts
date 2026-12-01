@@ -6,6 +6,10 @@ import type {
   AdminInquiryList,
   AdminMemberList,
   AdminSheet,
+  MetricInput,
+  NewPublication,
+  PublicationList,
+  SheetSnapshotList,
   DashboardPeriodKey,
   GrowthPeriodKey,
   InquiryCategory,
@@ -23,6 +27,31 @@ export const getAdminGrowth = (period: GrowthPeriodKey, range: { start: string; 
 /** GET /api/admin/content/sheet — 콘텐츠 스튜디오: 시트 탭 하나의 내용 (백엔드 → GAS, 읽기 전용) */
 export const getAdminSheet = (name: string, signal?: AbortSignal) =>
   request<AdminSheet>("/api/admin/content/sheet", { query: { name }, signal });
+
+/** GET /api/admin/content/snapshots — 분석 탭(1~4)의 이력 날짜 목록 (최신순) */
+export const getSheetSnapshots = (name: string, signal?: AbortSignal) =>
+  request<SheetSnapshotList>("/api/admin/content/snapshots", { query: { name }, signal });
+
+/** GET /api/admin/content/snapshots/{id} — 이력 하나 (시트와 같은 모양) */
+export const getSheetSnapshot = (id: number, signal?: AbortSignal) => request<AdminSheet>(`/api/admin/content/snapshots/${id}`, { signal });
+
+/** GET /api/admin/content/publications — 발행 기록 + 성과 수치 + 추적 링크 클릭 */
+export const getPublications = (signal?: AbortSignal) => request<PublicationList>("/api/admin/content/publications", { signal });
+
+/** POST /api/admin/content/publications — 발행 기록 추가 (추적 링크가 만들어짐) */
+export const createPublication = (body: NewPublication) =>
+  request<{ id: number; code: string; tracking_url: string }>("/api/admin/content/publications", { method: "POST", body });
+
+/** PATCH /api/admin/content/publications/{id} — 게시물 주소·메모 고치기 */
+export const updatePublication = (id: number, body: { post_url?: string; memo?: string }) =>
+  request<{ ok: true }>(`/api/admin/content/publications/${id}`, { method: "PATCH", body });
+
+/** DELETE /api/admin/content/publications/{id} — 잘못 적은 기록 지우기 */
+export const deletePublication = (id: number) => request<{ ok: true }>(`/api/admin/content/publications/${id}`, { method: "DELETE" });
+
+/** PUT /api/admin/content/publications/{id}/metrics — 그날까지의 누적 성과 (같은 날은 덮어씀) */
+export const savePublicationMetrics = (id: number, body: MetricInput) =>
+  request<{ ok: true }>(`/api/admin/content/publications/${id}/metrics`, { method: "PUT", body });
 
 /** GET /api/admin/users — 회원 목록 (이메일은 가려서 옴). q = 닉네임·이메일 일부 */
 export const getAdminMembers = (q: { page: number; status?: string; q?: string }, signal?: AbortSignal) =>

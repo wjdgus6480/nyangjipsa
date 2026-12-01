@@ -14,6 +14,10 @@
       "destination": "https://nyangjipsa-api.onrender.com/health"
     },
     {
+      "source": "/go/:code",
+      "destination": "https://nyangjipsa-api.onrender.com/go/:code"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
