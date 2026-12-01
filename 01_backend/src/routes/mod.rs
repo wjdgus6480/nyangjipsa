@@ -3,6 +3,7 @@ pub mod admin_cache;
 pub mod admin_content;
 pub mod admin_dashboard;
 pub mod admin_growth;
+pub mod admin_publish;
 pub mod auth;
 pub mod chat;
 pub mod directions;
@@ -42,6 +43,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/share", post(share::create))
         .route("/api/share/{code}", get(share::resolve))
         .route("/s/{code}", get(share::open))
+        // 콘텐츠 추적 링크 (인스타그램 프로필 링크·스토리 링크 등) → 클릭 기록 후 냥집사로 이동
+        .route("/go/{code}", get(admin_publish::open_link))
         // 회원 (상태 변경 요청은 CSRF 검사)
         .nest("/api/auth", auth::router(state.clone()))
         .nest("/api/users", users::router(state.clone()))

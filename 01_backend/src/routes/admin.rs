@@ -7,12 +7,15 @@
 //! - `GET /dashboard?period=7d` 대시보드 숫자 (Amplitude + DB, `admin_dashboard.rs`)
 //! - `GET /growth?period=1d|7d|30d|custom&start=&end=` 성장 분석 (Amplitude, `admin_growth.rs`)
 //! - `GET /content/sheets`, `GET /content/sheet?name=` 콘텐츠 스튜디오 Google Sheets 읽기 (GAS, `admin_content.rs`)
+//! - `GET /content/snapshots?name=`, `GET /content/snapshots/{id}` 분석 이력 (날짜별 조회·비교)
+//! - `GET|POST /content/publications`, `PATCH|DELETE /content/publications/{id}`,
+//!   `PUT /content/publications/{id}/metrics` 발행 기록·성과 수치 (`admin_publish.rs`)
 
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
     middleware::from_fn_with_state,
-    routing::{get, patch},
+    routing::{get, patch, put},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -37,6 +40,26 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/growth", get(super::admin_growth::growth))
         .route("/content/sheets", get(super::admin_content::list_sheets))
         .route("/content/sheet", get(super::admin_content::read_sheet))
+        .route(
+            "/content/snapshots",
+            get(super::admin_content::list_snapshots),
+        )
+        .route(
+            "/content/snapshots/{id}",
+            get(super::admin_content::get_snapshot),
+        )
+        .route(
+            "/content/publications",
+            get(super::admin_publish::list).post(super::admin_publish::create),
+        )
+        .route(
+            "/content/publications/{id}",
+            patch(super::admin_publish::update).delete(super::admin_publish::remove),
+        )
+        .route(
+            "/content/publications/{id}/metrics",
+            put(super::admin_publish::upsert_metrics),
+        )
         .route_layer(from_fn_with_state(state, csrf_guard))
 }
 

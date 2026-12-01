@@ -18,7 +18,8 @@ export default defineConfig(({ mode }) => {
   const naverKey = local.VITE_NAVER_MAP_CLIENT_ID || root.NAVER_MAP_CLIENT_ID || "";
   const backend = local.BACKEND_URL || process.env.BACKEND_URL || "http://localhost:8080";
   const port = Number(local.FRONTEND_PORT || process.env.FRONTEND_PORT || 5173);
-  const proxy = { "/api": { target: backend, changeOrigin: true }, "/health": { target: backend, changeOrigin: true } };
+  // /go/{코드} = 콘텐츠 추적 링크 (백엔드가 클릭을 세고 냥집사 화면으로 이동)
+  const proxy = { "/api": { target: backend, changeOrigin: true }, "/health": { target: backend, changeOrigin: true }, "/go": { target: backend, changeOrigin: true } };
 
   return {
     plugins: [react()],

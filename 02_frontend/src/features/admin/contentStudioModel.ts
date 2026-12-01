@@ -7,6 +7,17 @@ export type SheetName = (typeof CONTENT_SHEETS)[number];
 /** 콘텐츠 결과 탭 (카드로 보여 주고 내용을 하나씩 복사) */
 export const CONTENT_TAB: SheetName = "5_냥집사콘텐츠";
 
+/** 분석 이력(날짜별 조회·이전 분석과 비교)이 있는 탭 */
+export const HISTORY_SHEETS: readonly SheetName[] = ["1_키워드조사", "2_관심도분석", "3_연관키워드", "4_검색트렌드"];
+
+/** 콘텐츠 제작 결과는 이 4가지 형식만 (GAS step5 FORMAT_GUIDE 와 같음). 예전 SNS·커뮤니티 초안은 화면에서 숨김 */
+export const CONTENT_FORMATS = ["카드뉴스", "릴스", "FAQ", "블로그"] as const;
+
+/** 형식 화면 이름 (시트에는 "블로그"로 저장) */
+export function formatLabel(format: string): string {
+  return format === "블로그" ? "블로그 포스팅" : format;
+}
+
 /** 화면에 보이는 탭 이름 (실제 시트 탭 이름은 그대로 서버에 보냄) */
 export const SHEET_LABELS: Record<SheetName, string> = {
   "1_키워드조사": "키워드 조사 데이터",

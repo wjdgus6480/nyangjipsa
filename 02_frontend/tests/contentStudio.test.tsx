@@ -74,6 +74,7 @@ const SHEETS: Record<string, string[][]> = {
     CONTENT_HEADER,
     ["2026-11-27 10:00", "고양이 종합백신", "비용", "A", "FAQ", "[질문] 고양이 종합백신 비용은 어디서 보나요?\n[짧은 답] 냥집사에서 지역별로 확인하세요.", "(근거자료 없음 · A등급)", "검수 대기", "m", "통과"],
     ["2026-11-27 10:01", "고양이 종합백신", "비용", "A", "카드뉴스", "1장: 진료비 미리 알아보기", "(근거자료 없음 · A등급)", "보류", "m", "근거 없는 기간·횟수"],
+    ["2026-11-27 10:02", "고양이 종합백신", "비용", "A", "SNS", "예전 형식 본문", "(근거자료 없음 · A등급)", "검수 대기", "m", "통과"],
   ],
   "6_성과리포트": [["발행일", "콘텐츠 행 번호", "키워드", "형식", "채널", "URL", "조회", "저장", "공유", "클릭", "진료비 조회 전환", "입력 방식"]],
 };
@@ -85,10 +86,14 @@ const sheet = (name: string): AdminSheet => ({
 
 type Reply = { status?: number; json: unknown };
 
+const EMPTY_PUBS = { today: "2026-12-01", items: [], clicks_daily: [] };
+
 function login(handler: (url: URL) => Reply | Promise<Reply> = (url) => ({ json: sheet(url.searchParams.get("name") || "") })) {
   document.cookie = "nj_auth=1; Path=/";
   return mockFetch((url) => {
     if (url.pathname === "/api/auth/me") return { json: { user: admin } };
+    if (url.pathname === "/api/admin/content/snapshots") return { json: { items: [] } };
+    if (url.pathname === "/api/admin/content/publications") return { json: EMPTY_PUBS };
     if (url.pathname.startsWith("/api/admin/content/")) return handler(url);
     return { json: {} };
   });
@@ -107,7 +112,7 @@ const at = (path: string) =>
     </MemoryRouter>,
   );
 
-const sheetCalls = (calls: { url: string }[]) => calls.filter((c) => c.url.startsWith("/api/admin/content/")).map((c) => decodeURIComponent(c.url));
+const sheetCalls = (calls: { url: string }[]) => calls.filter((c) => c.url.startsWith("/api/admin/content/sheet")).map((c) => decodeURIComponent(c.url));
 
 afterEach(() => {
   document.cookie = "nj_auth=; Max-Age=0; Path=/";
@@ -189,24 +194,28 @@ describe("콘텐츠 스튜디오 화면", () => {
     expect(await screen.findByRole("button", { name: "복사했어요 ✓" })).toBeInTheDocument();
   });
 
-  test("콘텐츠 탭: 상태별 숫자, 상태 필터, 카드마다 본문 복사", async () => {
+  test("콘텐츠 탭: 카드뉴스·릴스·FAQ·블로그 포스팅 4가지 형식, 예전 형식 숨김, 상태 필터, 본문 복사", async () => {
     const writeText = stubClipboard();
     login();
     at("/admin/content");
     await screen.findByRole("region", { name: "관심도 요약" });
     fireEvent.click(screen.getByRole("radio", { name: "콘텐츠 제작 결과" }));
     const kpis = await screen.findByRole("region", { name: "콘텐츠 요약" });
-    expect(kpis).toHaveTextContent("검수 대기1건");
-    expect(kpis).toHaveTextContent("보류1건");
+    expect(within(kpis).getAllByRole("article").map((a) => a.querySelector("h3")?.textContent)).toEqual(["카드뉴스", "릴스", "FAQ", "블로그 포스팅"]);
+    expect(screen.getByText(/예전 형식\(SNS·커뮤니티\) 1건은 숨겼어요/)).toBeInTheDocument();
 
-    const list = screen.getByRole("list", { name: "콘텐츠 목록" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("radio", { name: "보류 1" }));
+    // 처음은 카드뉴스 (보류 1건)
     const held = within(screen.getByRole("list", { name: "콘텐츠 목록" })).getAllByRole("listitem");
     expect(held).toHaveLength(1);
     expect(held[0]).toHaveTextContent("근거 없는 기간·횟수");
+    fireEvent.click(screen.getByRole("radio", { name: "검수 대기 0" }));
+    expect(screen.getByText("이 상태의 콘텐츠가 없어요.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("radio", { name: "검수 대기 1" }));
+    // 블로그 포스팅은 아직 없음 → GAS 업데이트 안내
+    fireEvent.click(screen.getByRole("radio", { name: "블로그 포스팅 0" }));
+    expect(screen.getByText(/블로그 포스팅 초안이 아직 없어요/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "FAQ 1" }));
     fireEvent.click(screen.getByRole("button", { name: "고양이 종합백신 FAQ 내용 복사" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(SHEETS["5_냥집사콘텐츠"][1][5]));
   });

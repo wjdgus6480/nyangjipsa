@@ -26,6 +26,7 @@ pub mod chat;
 pub mod cleanup;
 pub mod collector;
 pub mod config;
+pub mod content_history;
 pub mod coordinate;
 pub mod db;
 pub mod error;

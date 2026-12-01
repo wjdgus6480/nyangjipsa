@@ -430,3 +430,50 @@
   .adm-grid--inbox { grid-template-columns: minmax(0, 1fr); }
   .adm-search input { width: 160px; }
 }
+
+/* ---------- 콘텐츠 스튜디오: 인스타그램 바로가기 · 분석 이력 · 성과 리포트 ---------- */
+.adm-insta { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; color: #fff; text-decoration: none; background: linear-gradient(135deg, #F58529, #DD2A7B 55%, #8134AF); }
+.adm-insta:hover { filter: brightness(1.06); }
+.adm-insta:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.adm-insta span { display: grid; line-height: 1.25; }
+.adm-insta strong { font-size: 14px; }
+.adm-insta small { font-size: 12px; opacity: .9; }
+.adm-btn--insta { display: inline-flex; align-items: center; gap: 6px; margin-left: 0; }
+.adm-history { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--adm-line); border-radius: 12px; background: #fff; }
+.adm-history label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.adm-history__note { margin: 0; font-size: 13px; color: var(--adm-muted); }
+.adm-move { display: inline-block; min-width: 34px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-move.is-up { color: var(--adm-up, #1E8E5A); }
+.adm-move.is-down { color: var(--adm-down); }
+.adm-move.is-flat { color: var(--adm-muted); }
+.adm-move.is-new { color: #fff; background: var(--adm-primary, #2A9FC7); border-radius: 6px; padding: 1px 6px; min-width: 0; }
+.adm-sheet__table tr.is-dim td { color: var(--adm-muted); }
+.adm-sheet__table .adm-tag { margin-left: 6px; }
+.adm-studio__filter--split { flex-wrap: wrap; gap: 10px; }
+.adm-ccard__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-ccard__actions .adm-btn { margin-left: 0; }
+.adm-perf__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.adm-perf__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-perf__actions .adm-btn { margin-left: 0; }
+.adm-perf__table td { white-space: nowrap; }
+.adm-perf__memo { display: block; font-size: 12px; white-space: normal; }
+.adm-perf__row-actions { display: flex; gap: 6px; }
+.adm-perf__form-row td { background: var(--gray-50); white-space: normal; }
+.adm-due { color: #B4570B; font-weight: 700; }
+.adm-due-list { width: 100%; margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.adm-due-list .adm-btn { margin-left: 8px; }
+.adm-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.adm-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--adm-sub); }
+.adm-form label.is-wide { grid-column: span 2; }
+.adm-form .adm-select { width: 100%; }
+.adm-form__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.adm-form__actions .adm-btn { margin-left: 0; }
+.adm-form__actions .adm-warn { margin: 0 auto 0 0; font-size: 13px; }
+.adm-form__note { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--adm-sub); }
+.adm-howto { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; line-height: 1.55; }
+@media (max-width: 640px) {
+  .adm-form label.is-wide { grid-column: 1 / -1; }
+  .adm-history label { width: 100%; }
+  .adm-history .adm-select { flex: 1; }
+}
+.adm-more { margin: 10px 0 0; }

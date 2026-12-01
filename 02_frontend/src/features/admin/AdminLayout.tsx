@@ -3,6 +3,7 @@
 import { Link, Navigate, NavLink, Outlet } from "react-router";
 import { ROUTES, SITE } from "../../services/config/site";
 import { useAuth } from "../auth/authContext";
+import { InstaIcon } from "./adminUi";
 import "../../styles/admin.css";
 
 const ADMIN_MENU = [
@@ -70,6 +71,13 @@ export function AdminLayout() {
             ))}
           </ul>
         </nav>
+        <a className="adm-insta" href={SITE.instagram.url} target="_blank" rel="noreferrer noopener" aria-label={`냥집사 인스타그램 @${SITE.instagram.handle} 새 창으로 열기`}>
+          <InstaIcon />
+          <span>
+            <strong>인스타그램</strong>
+            <small>@{SITE.instagram.handle}</small>
+          </span>
+        </a>
         <div className="adm-side__foot">
           <span className="adm-me">{user.nickname || user.email || "관리자"}</span>
           <Link to={ROUTES.home}>사이트로</Link>
