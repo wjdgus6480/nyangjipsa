@@ -363,3 +363,9 @@
 /* 챗봇 크게 보기: 로고를 누르면 메인으로 */
 .nj-home { display: inline-flex; flex: none; border-radius: 20%; }
 .nj-home:focus-visible { outline: 3px solid var(--nj-primary-strong); outline-offset: 2px; }
+
+/* ===== 모바일: '내 위치 사용' 링크를 누르기 쉽게, 아래 안내 글씨 조금 크게 (2026-12) ===== */
+@media (max-width: 760px) {
+  .nj-foot-note { font-size: 12px; align-items: center; }
+  .nj-foot-note .nj-link { padding: 10px 8px; margin: -10px -8px; }
+}

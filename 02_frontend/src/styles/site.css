@@ -339,3 +339,25 @@ html { scroll-behavior: smooth; }
   .site .chat-fab__icon { animation: none; }
   .site .chat-panel, .site .chat-fab { transition: none; }
 }
+
+/* ===== 모바일 사용성 정리 (2026-12) — 휴대폰 너비에서만, 데스크톱에는 영향 없음 ===== */
+/* 7. 메뉴를 열면 뒤 배경을 어둡게 (누르면 메뉴 닫힘). 데스크톱에서는 그리지 않음 */
+.site .nav-backdrop { display: none; }
+@media (max-width: 860px) {
+  .site .nav-backdrop { display: block; position: fixed; inset: var(--header-h) 0 0 0; background: rgba(20, 54, 90, .4); z-index: 0; }
+  .site .nav { z-index: 1; }
+  /* 2. 아이폰은 글자가 16px 보다 작은 입력칸을 누르면 화면을 확대함 → 16px */
+  .site input:not([type="checkbox"]):not([type="radio"]), .site select, .site textarea { font-size: 16px; }
+}
+@media (max-width: 560px) {
+  /* 1. 오른쪽 아래 AI 상담하기 버튼: 작게, 페이지 맨 아래 내용이 가려지지 않게 하단 여백 */
+  .site .chat-fab__icon { width: 48px; height: 48px; border-width: 2px; }
+  .site .chat-fab__label { margin-top: -7px; padding: 3px 8px; font-size: .68rem; }
+  .site .footer { padding-bottom: 104px; }
+  /* 5. 하단 메뉴 링크를 누르기 쉽게 (높이 40px) */
+  .site .footer__links { gap: 2px 4px; }
+  .site .footer__links a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 8px; }
+  /* 8. 홈 상담창: 부제 보이기, 응급 안내 글씨 키우기 */
+  .site .chat-panel .chat__top small { display: block; font-size: .72rem; }
+  .site .chat-panel .chat__emergency { padding: 9px 14px; font-size: .82rem; }
+}

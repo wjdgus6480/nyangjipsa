@@ -68,3 +68,10 @@
   .site .cat-row__track > .cat-select { flex: 0 0 calc((100% - 8px) / 2); min-width: 0; }
   .site .cat-editor { padding: 12px; }
 }
+
+/* ===== 모바일: 건강관리 칸을 옆으로 숨기지 않고 두 줄 칸으로 모두 보이게 (2026-12) ===== */
+@media (max-width: 560px) {
+  .site .cat-row__track { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; overflow: visible; }
+  .site .cat-row__track > .cat-select { min-width: 0; }
+  .site .cat-row__nav { display: none !important; }
+}

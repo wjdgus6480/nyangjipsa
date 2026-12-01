@@ -169,3 +169,14 @@
 @media (prefers-reduced-motion: reduce) {
   .site .seal__ring { animation: none; }
 }
+
+/* ===== 모바일: 인증 패널은 핵심 한 줄만 보이고 '자세히 보기'로 펼침 (2026-12) ===== */
+.site .seal__more { display: none; }
+@media (max-width: 560px) {
+  .site .seal__more { display: inline-flex; margin: 14px auto 0; }
+  .site .seal:not(.is-open) .seal__desc,
+  .site .seal:not(.is-open) .seal__creds,
+  .site .seal:not(.is-open) .seal__badges { display: none; }
+  .site .seal__emblem { width: 160px; height: 160px; }
+  .site .seal { gap: 18px; padding: 28px 18px 24px; }
+}

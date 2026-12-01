@@ -52,3 +52,11 @@
 .site .qna__label-row { display: flex; justify-content: space-between; align-items: baseline; }
 .site .qna__count { font-weight: 400; font-size: .8rem; color: var(--gray-500); }
 .site .qna__hint { margin: 0; font-size: .82rem; color: var(--gray-500); }
+
+/* ===== 모바일: 첫 화면에서 탭과 내용이 바로 보이게 소개 영역 줄이기 (2026-12) ===== */
+@media (max-width: 560px) {
+  .site .qna__hero { padding: 22px 0 14px; }
+  .site .qna__mascot { display: none; }
+  .site .qna__hero h1 { margin-bottom: 4px; font-size: 1.45rem; }
+  .site .qna__hero p { font-size: .86rem; }
+}

@@ -67,3 +67,9 @@
   .site .profile { grid-template-columns: 1fr; gap: 2px; }
   .site .profile dd { margin-bottom: 10px; }
 }
+
+/* ===== 모바일: 작은 링크·보기 버튼을 누르기 쉽게 (2026-12) ===== */
+@media (max-width: 560px) {
+  .site .auth-links a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 6px; }
+  .site .link-btn { min-height: 40px; padding: 0 10px; }
+}
