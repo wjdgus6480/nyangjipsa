@@ -82,17 +82,10 @@ export function UsageGuide() {
 function UsageArt({ tab }: { tab: GuideTab }) {
   if (tab === "chat")
     return (
-      <div className="art-phone">
-        <div className="art-phone__top">AI 간호사 <span>📍 위치 사용</span></div>
-        <p className="shot-chat__me">하루에 두 번 토했어요</p>
-        <div className="art-phone__bot">
-          <b>확인할 증상</b>
-          <span><b className="kw__tag kw__tag--high">중요</b>피가 섞였는지</span>
-          <span><b className="kw__tag kw__tag--medium">참고</b>밥·물을 먹는지</span>
-          <span><b className="kw__tag kw__tag--low">알아두기</b>헤어볼 여부</span>
-        </div>
-        <div className="art-phone__input">증상을 입력하세요</div>
-      </div>
+      // 실제 냥집사 상담창 화면 (운영 사이트에서 '하루에 두 번 토했어요'를 물어본 답변 캡처)
+      <figure className="art-real">
+        <img src={asset("assets/usage/chat-real.webp")} alt="" width={390} height={538} loading="lazy" />
+      </figure>
     );
   if (tab === "map")
     return (
