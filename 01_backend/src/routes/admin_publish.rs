@@ -12,15 +12,16 @@
 //! 같은 초안(콘텐츠 행)을 같은 채널에 두 번 기록할 수 없습니다 (409).
 //!
 //! 공개:
-//! - `GET /go/{code}` 추적 링크. 클릭을 기록하고(미리보기 로봇 제외, IP 등 개인정보 저장 안 함)
-//!   냥집사 화면으로 302 이동하면서 `utm_source / utm_medium / utm_campaign` 을 붙입니다.
+//! - `GET /go/{code}?s=story|ad|post` 추적 링크. 클릭을 기록하고(미리보기 로봇 제외, IP 등 개인정보 저장 안 함)
+//!   냥집사 화면으로 302 이동하면서 `utm_source / utm_medium / utm_campaign / utm_content(=자리)` 를 붙입니다.
+//!   `s` 는 링크를 건 자리: story = 스토리 링크 스티커, ad = 광고 버튼, post = 글 본문 (프로필 링크는 자동으로 profile)
 //! - 인스타그램 프로필 링크는 하나뿐이라 게시물마다 바꾸면 클릭이 엉뚱한 게시물에 잡힙니다.
 //!   그래서 채널마다 "프로필 링크"(kind=profile)를 하나 두고 따로 집계하고, 게시물 링크는 스토리 링크 스티커·광고 버튼·블로그 본문에 씁니다.
 
 use argon2::password_hash::rand_core::{OsRng, RngCore};
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -56,9 +57,12 @@ pub struct Publication {
     pub created_at: DateTime<Utc>,
     /// 링크 클릭 누계 (자동)
     pub clicks_total: i64,
-    /// 추적 링크 (`{프론트 주소}/go/{code}`)
+    /// 추적 링크 (`{프론트 주소}/go/{code}`, 자리는 `?s=story|ad|post`)
     #[sqlx(skip)]
     pub tracking_url: String,
+    /// 자리별 클릭 (story·ad·post, 자리 표시 없는 옛 링크는 none)
+    #[sqlx(skip)]
+    pub clicks_by: std::collections::BTreeMap<String, i64>,
     #[sqlx(skip)]
     pub metrics: Vec<Metric>,
 }
@@ -345,6 +349,12 @@ async fn load_all(state: &AppState) -> Result<PublicationList, AppError> {
     .fetch_all(&state.pool)
     .await?;
 
+    let by_place: Vec<(i64, Option<String>, i64)> = sqlx::query_as(
+        "SELECT publication_id, placement, count(*) FROM content_link_clicks GROUP BY 1, 2",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
     let base = frontend(state);
     let mut by_pub: std::collections::HashMap<i64, Vec<Metric>> = std::collections::HashMap::new();
     for m in metrics {
@@ -353,6 +363,12 @@ async fn load_all(state: &AppState) -> Result<PublicationList, AppError> {
     for p in &mut items {
         p.tracking_url = format!("{base}/go/{}", p.code);
         p.metrics = by_pub.remove(&p.id).unwrap_or_default();
+        for (id, place, n) in &by_place {
+            if *id == p.id {
+                p.clicks_by
+                    .insert(place.clone().unwrap_or_else(|| "none".into()), *n);
+            }
+        }
     }
     for l in &mut profile_links {
         l.tracking_url = format!("{base}/go/{}", l.code);
@@ -619,10 +635,17 @@ fn utm_medium(kind: &str, format: &str) -> &'static str {
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub struct GoQuery {
+    /// 링크를 건 자리 (story·ad·post). 모르는 값은 무시
+    pub s: Option<String>,
+}
+
 /// `GET /go/{code}` — 클릭 기록 후 냥집사로 이동 (없는 코드는 홈으로)
 pub async fn open_link(
     State(state): State<AppState>,
     Path(code): Path<String>,
+    Query(q): Query<GoQuery>,
     headers: HeaderMap,
 ) -> Response {
     let base = frontend(&state);
@@ -646,12 +669,22 @@ pub async fn open_link(
     };
     let location = match found {
         Some((id, kind, channel, format, landing)) => {
+            let placement: Option<&str> = if kind == "profile" {
+                Some("profile")
+            } else {
+                match q.s.as_deref() {
+                    Some(p @ ("story" | "ad" | "post")) => Some(p),
+                    _ => None,
+                }
+            };
             if !is_bot(&headers)
-                && let Err(e) =
-                    sqlx::query("INSERT INTO content_link_clicks (publication_id) VALUES ($1)")
-                        .bind(id)
-                        .execute(&state.pool)
-                        .await
+                && let Err(e) = sqlx::query(
+                    "INSERT INTO content_link_clicks (publication_id, placement) VALUES ($1, $2)",
+                )
+                .bind(id)
+                .bind(placement)
+                .execute(&state.pool)
+                .await
             {
                 tracing::warn!("추적 링크 클릭 기록 실패: {e}");
             }
@@ -661,8 +694,11 @@ pub async fn open_link(
             } else {
                 format!("pub_{code}")
             };
+            let content = placement
+                .map(|p| format!("&utm_content={p}"))
+                .unwrap_or_default();
             format!(
-                "{base}{landing}{sep}utm_source={channel}&utm_medium={}&utm_campaign={campaign}",
+                "{base}{landing}{sep}utm_source={channel}&utm_medium={}&utm_campaign={campaign}{content}",
                 utm_medium(&kind, &format)
             )
         }

@@ -689,8 +689,10 @@ export interface Publication {
   created_at: string;
   /** 추적 링크 클릭 누계 (자동) */
   clicks_total: number;
-  /** 추적 링크 ({사이트}/go/{code}) */
+  /** 추적(UTM) 링크 ({사이트}/go/{code}). 자리는 ?s=story|ad|post */
   tracking_url: string;
+  /** 자리별 클릭 (story·ad·post, 자리 표시 없는 옛 링크는 none) */
+  clicks_by?: Record<string, number>;
   metrics: PublicationMetric[];
 }
 

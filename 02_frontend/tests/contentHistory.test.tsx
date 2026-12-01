@@ -200,12 +200,23 @@ describe("분석 이력 화면", () => {
     expect(row).toHaveTextContent("12/24 예정");
     fireEvent.click(screen.getByRole("radio", { name: "전체" }));
     expect(screen.getByRole("region", { name: "성과 요약" })).toHaveTextContent("링크 클릭 (자동)17"); // 게시물 12 + 프로필 5
-    expect(screen.getByRole("region", { name: "형식별 성과" })).toHaveTextContent("700 (1건 기준)");
+    // 형식별 성과는 접힌 상자 안 (화면을 간결하게)
+    expect(screen.getByRole("table", { name: "형식별 성과", hidden: true })).toHaveTextContent("700 (1건 기준)");
 
-    // 인스타그램 프로필 링크(통합): 게시물마다 바꾸지 않는 하나의 링크
-    const profile = screen.getByRole("region", { name: "인스타그램 프로필 링크 (통합)" });
-    expect(profile).toHaveTextContent("http://localhost:5173/go/igprof22");
-    expect(profile).toHaveTextContent("누적 클릭 5");
+    // UTM 링크: 인스타 프로필(통합) 하나 + 게시물마다 자리별 작은 복사 버튼
+    const utm = screen.getByRole("region", { name: "UTM 링크" });
+    expect(utm).toHaveTextContent("인스타그램 프로필 (통합)");
+    expect(utm).toHaveTextContent("http://localhost:5173/go/igprof22");
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(within(utm).getByRole("button", { name: "복사 UTM 링크 복사" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost:5173/go/igprof22"));
+    const reelRow = screen.getByRole("button", { name: "고양이 종합백신 릴스 기록 수정" }).closest("tr")!;
+    fireEvent.click(within(reelRow).getByRole("button", { name: "스토리 UTM 링크 복사" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost:5173/go/abcd2345?s=story"));
+    expect(within(reelRow).getByRole("button", { name: "광고 UTM 링크 복사" })).toBeInTheDocument();
+    const blogLike = screen.getByRole("button", { name: "고양이 종합백신 카드뉴스 기록 수정" }).closest("tr")!;
+    expect(within(blogLike).queryByRole("button", { name: "본문 UTM 링크 복사" })).toBeNull();
 
     // [수정]: 입력칸이 기존 값으로 채워지고, 채널을 블로그로 바꾸면 형식이 블로그 포스팅으로 맞춰짐
     fireEvent.click(screen.getByRole("button", { name: "고양이 종합백신 릴스 기록 수정" }));

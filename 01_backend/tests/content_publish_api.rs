@@ -294,15 +294,27 @@ async fn publications_metrics_and_tracking_link(pool: PgPool) {
 
     // 추적 링크: 사람 클릭 2번, 미리보기 로봇 1번 → 클릭 2
     let go = format!("/go/{code}");
-    let (st, loc) = open(&app, &go, "Mozilla/5.0 (iPhone) Instagram 300.0").await;
+    let (st, loc) = open(
+        &app,
+        &format!("{go}?s=story"),
+        "Mozilla/5.0 (iPhone) Instagram 300.0",
+    )
+    .await;
     assert_eq!(st, StatusCode::FOUND);
     assert!(
         loc.ends_with(&format!(
-            "/map?utm_source=instagram&utm_medium=reels&utm_campaign=pub_{code}"
+            "/map?utm_source=instagram&utm_medium=reels&utm_campaign=pub_{code}&utm_content=story"
         )),
         "{loc}"
     );
-    open(&app, &go, "Mozilla/5.0 (Android) Instagram").await;
+    // 모르는 자리 값은 무시 (utm_content 없음)
+    let (_, loc) = open(
+        &app,
+        &format!("{go}?s=evil"),
+        "Mozilla/5.0 (Android) Instagram",
+    )
+    .await;
+    assert!(loc.ends_with(&format!("utm_campaign=pub_{code}")), "{loc}");
     open(&app, &go, "facebookexternalhit/1.1").await;
     // 없는 코드·이상한 코드는 홈으로 (기록 없음)
     let (st, loc) = open(&app, "/go/zzzzzzzz", "Mozilla").await;
@@ -319,6 +331,8 @@ async fn publications_metrics_and_tracking_link(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK);
     let p = &r.body["items"][0];
     assert_eq!(p["clicks_total"], 2);
+    assert_eq!(p["clicks_by"]["story"], 1);
+    assert_eq!(p["clicks_by"]["none"], 1);
     let ms = p["metrics"].as_array().unwrap();
     assert_eq!(ms.len(), 3);
     assert_eq!(ms[1]["views"], 850, "같은 날은 덮어씀");
@@ -393,7 +407,7 @@ async fn publications_metrics_and_tracking_link(pool: PgPool) {
     .await;
     assert!(
         loc.ends_with(
-            "/map?utm_source=instagram&utm_medium=profile&utm_campaign=instagram_profile"
+            "/map?utm_source=instagram&utm_medium=profile&utm_campaign=instagram_profile&utm_content=profile"
         ),
         "{loc}"
     );
