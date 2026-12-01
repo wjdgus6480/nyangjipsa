@@ -195,8 +195,8 @@ export function HomeChat({ ref, surface = "home" }: { ref?: Ref<HomeChatHandle>;
             <div className="chat__top">
               <img src={SITE.appIcon} alt="" className="avatar" />
               <div>
-                <strong>AI 간호사</strong>
-                <small>수의사 진단을 대신하지 않는 참고용 상담이에요</small>
+                <strong>냥집사</strong>
+                <small>AI 간호사 · 수의사 진단을 대신하지 않는 참고용 상담</small>
               </div>
               <button type="button" className="chat__close" aria-label="상담창 닫기" title="닫기" onClick={closePanel}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>

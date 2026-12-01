@@ -145,6 +145,7 @@ function UsageArt({ tab }: { tab: GuideTab }) {
 
 /* ===== 노란 고양이 (고양이 친화병원) ===== */
 export function CatFriendly({ stats }: { stats: ServiceStats | null }) {
+  const [sealOpen, setSealOpen] = useState(false);
   const n = stats && stats.cat_friendly > 0 ? stats.cat_friendly : null;
   // 전국 동물병원 중 친화병원 비율 (예: 86 / 5,498 → 1.6)
   const rare = n && stats && stats.hospitals > 0 ? ((n / stats.hospitals) * 100).toFixed(1) : null;
@@ -184,7 +185,7 @@ export function CatFriendly({ stats }: { stats: ServiceStats | null }) {
 
       {/* 인증 패널: 엠블럼 | 희소성 한 줄 + 국제 기관 숫자 3개 + 기준 배지 */}
       <div className="container reveal">
-        <article className="seal" aria-labelledby="seal-title">
+        <article className={"seal" + (sealOpen ? " is-open" : "")} aria-labelledby="seal-title">
           <div className="seal__emblem" aria-hidden="true">
             <svg className="seal__ring" viewBox="0 0 200 200">
               <defs>
@@ -211,6 +212,10 @@ export function CatFriendly({ stats }: { stats: ServiceStats | null }) {
                 CAT_FRIENDLY.why.rareFallback
               )}
             </h3>
+            {/* 모바일에서만 보이는 버튼: 설명·숫자·기준 배지를 펼치고 접음 (데스크톱은 항상 펼침) */}
+            <button type="button" className="seal__more btn btn--outline btn--sm" aria-expanded={sealOpen} onClick={() => setSealOpen((v) => !v)}>
+              {sealOpen ? "접기" : "인증 기준 자세히 보기"}
+            </button>
             <p className="seal__desc">{CAT_FRIENDLY.why.desc}</p>
             <dl className="seal__creds">
               {CAT_FRIENDLY.why.creds.map((c) => (

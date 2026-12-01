@@ -78,6 +78,8 @@ export function Header() {
           <button className="hamburger" aria-label="메뉴 열기" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             <span /><span /><span />
           </button>
+          {/* 모바일: 메뉴를 열면 뒤 배경을 어둡게, 누르면 닫힘 (데스크톱은 CSS 로 숨김) */}
+          {open && <div className="nav-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />}
           <nav className={"nav" + (open ? " open" : "")} aria-label="주요 메뉴">
             {MENU.map((m) =>
               "to" in m ? (

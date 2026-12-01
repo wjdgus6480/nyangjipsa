@@ -324,3 +324,18 @@
 .map-page .row .cat-only:hover { border-color:#e0a800; }
 .map-page .row .cat-only.is-on { background:#fff4cc; border-color:#e0a800; color:#7a5300; }
 .map-page .row .cat-only:has(input:focus-visible) { outline:2px solid var(--primary-strong); outline-offset:2px; }
+
+/* ===== 모바일 사용성 정리 (2026-12) — 760px 이하에서만 ===== */
+@media (max-width: 760px) {
+  /* 3. 업종 버튼을 한 줄로 (넘치면 옆으로 밀어서 보기), 버튼은 조금 크게 */
+  .map-page .app #types { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .map-page .app #types::-webkit-scrollbar { display: none; }
+  .map-page .app #types label { flex: none; padding: 7px 12px; font-size: 13px; }
+  /* 4. 목록 글씨 키우기 */
+  .map-page .app #list li .name { font-size: 14.5px; }
+  .map-page .app #list li .meta { font-size: 12.5px; line-height: 1.5; }
+  /* 5. '홈' 버튼을 누르기 쉽게 */
+  .map-page .app .brand-link { padding: 9px 14px; font-size: 12.5px; }
+  /* 2. 아이폰 입력칸 확대 방지 (16px) */
+  .map-page select, .map-page input[type="text"], .map-page input[type="search"], .map-page input:not([type]) { font-size: 16px; }
+}
