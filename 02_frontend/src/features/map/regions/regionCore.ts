@@ -156,3 +156,38 @@ export function breadcrumb(
   }
   return chain;
 }
+
+/** compact-regions.mjs 가 만든 짧은 좌표 형식(.rc.json) */
+export interface CompactRegions {
+  v: 1;
+  /** 배율: 좌표 = 정수 / s */
+  s: number;
+  /** [속성, 0(Polygon)|1(MultiPolygon), 고리들] — 고리는 [첫 점 x, y, 다음 점부터 앞 점과의 차이 dx, dy, …] */
+  f: [RegionProps, 0 | 1, number[][] | number[][][]][];
+}
+
+function decodeRing(d: number[], s: number): Ring {
+  const ring: Ring = new Array(d.length / 2);
+  let x = 0,
+    y = 0;
+  for (let i = 0; i < d.length; i += 2) {
+    x += d[i];
+    y += d[i + 1];
+    ring[i / 2] = [x / s, y / s];
+  }
+  return ring;
+}
+
+/** 짧은 좌표 형식 → 지도에 올릴 GeoJSON (원래 파일과 같은 좌표) */
+export function decodeRegions(c: CompactRegions): RegionCollection {
+  return {
+    type: "FeatureCollection",
+    features: c.f.map(([properties, multi, rings]) => ({
+      type: "Feature",
+      properties,
+      geometry: multi
+        ? { type: "MultiPolygon", coordinates: (rings as number[][][]).map((p) => p.map((r) => decodeRing(r, c.s))) }
+        : { type: "Polygon", coordinates: (rings as number[][]).map((r) => decodeRing(r, c.s)) },
+    })),
+  };
+}
