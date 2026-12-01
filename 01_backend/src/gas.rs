@@ -45,6 +45,26 @@ pub enum GasError {
     Remote(String),
 }
 
+/// 콘텐츠 만들기 결과
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct GenerateResult {
+    #[serde(default)]
+    pub made: u64,
+    /// GAS 가 건너뛴 것 ("키워드(이유)"), 화면에 그대로 보여 주므로 길이·개수를 제한함
+    #[serde(default, deserialize_with = "short_list")]
+    pub skipped: Vec<String>,
+    #[serde(default)]
+    pub seconds: u64,
+}
+
+fn short_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v: Vec<String> = Vec::deserialize(d)?;
+    Ok(v.into_iter()
+        .take(30)
+        .map(|s| s.chars().take(120).collect())
+        .collect())
+}
+
 /// 시트 탭 목록의 한 항목
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SheetInfo {
@@ -159,6 +179,38 @@ impl GasClient {
         Ok(data.get("seconds").and_then(Value::as_u64).unwrap_or(0))
     }
 
+    /// 고른 키워드·형식으로 콘텐츠 초안 만들기 (GAS `generateContent`, AI 호출이라 몇 분)
+    pub async fn generate_content(
+        &self,
+        keywords: &[String],
+        formats: &[String],
+        force: bool,
+    ) -> Result<GenerateResult, GasError> {
+        let data = self
+            .call_with(
+                &self.run_http,
+                "generateContent",
+                json!({ "keywords": keywords, "formats": formats, "force": force }),
+            )
+            .await?;
+        serde_json::from_value(data).map_err(|_| GasError::Format)
+    }
+
+    /// 초안 상태 바꾸기 (삭제·검수 대기). 행의 키워드가 다르면 `row_mismatch`
+    pub async fn set_content_status(
+        &self,
+        row: u32,
+        keyword: &str,
+        status: &str,
+    ) -> Result<(), GasError> {
+        self.call(
+            "setContentStatus",
+            json!({ "row": row, "keyword": keyword, "status": status }),
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// 탭 하나 읽기. `name` 은 호출 전에 `ALLOWED_SHEETS` 로 검사합니다.
     pub async fn read_sheet(&self, name: &str) -> Result<SheetTable, GasError> {
         let data = self.call("readSheet", json!({ "name": name })).await?;
@@ -180,7 +232,7 @@ fn parse_envelope(text: &str) -> Result<Value, GasError> {
             // 알려진 코드만 그대로 쓰고, 나머지는 unknown (GAS 가 보낸 임의 문구를 로그·응답에 싣지 않음)
             let code = match code {
                 "unauthorized" | "sheet_not_found" | "not_allowed" | "bad_request" | "internal"
-                | "busy" | "analysis_failed" => code,
+                | "busy" | "analysis_failed" | "row_mismatch" => code,
                 _ => "unknown",
             };
             Err(GasError::Remote(code.to_string()))

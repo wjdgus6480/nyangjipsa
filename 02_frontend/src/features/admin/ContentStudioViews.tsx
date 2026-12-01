@@ -5,6 +5,7 @@ import type { Publication } from "../../types/api";
 import { Card, SectionSwitches, Segmented } from "./adminUi";
 import { useSections } from "./useSections";
 import { LineChart } from "./charts";
+import { ContentGenerate, Icon, type GenerateRequest } from "./ContentGenerate";
 import { compareInterest, compareKeywords, compareTrend, mergeTrendWeeks } from "./contentStudioHistory";
 import { CONTENT_FORMATS, contentCards, formatLabel, statusTone, type ContentCard } from "./contentStudioModel";
 import { fmtRate, parseInterest, parseKeywords, parseRelated, parseTrend, type InterestItem } from "./contentStudioParse";
@@ -523,7 +524,7 @@ export function TrendView({ rows, prev, prevLabel }: { rows: string[][]; prev?: 
 
 /* ---------------- 콘텐츠 ---------------- */
 
-const STATUS_FILTERS = ["전체", "검수 대기", "보류", "생성 실패", "발행함"] as const;
+const STATUS_FILTERS = ["전체", "검수 대기", "보류", "생성 실패", "발행함", "삭제됨"] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number];
 type FormatTab = (typeof CONTENT_FORMATS)[number];
 
@@ -535,6 +536,10 @@ export function ContentView({
   copyLabel,
   onPublish,
   published = [],
+  interestRows = null,
+  generating = false,
+  onGenerate,
+  onSetStatus,
 }: {
   rows: string[][];
   copy: Copy;
@@ -542,16 +547,53 @@ export function ContentView({
   onPublish: (c: ContentCard) => void;
   /** 발행 기록 (콘텐츠 행 번호가 같은 초안에 "발행함" 표시 — 같은 초안을 두 번 발행하지 않게) */
   published?: Publication[];
+  /** 관심도 분석 시트 (콘텐츠 제작하기의 TOP 5) */
+  interestRows?: string[][] | null;
+  /** 콘텐츠를 만드는 중인지 */
+  generating?: boolean;
+  onGenerate?: (req: GenerateRequest) => void;
+  /** 초안 삭제(숨김)·되살리기 */
+  onSetStatus?: (c: ContentCard, status: "삭제" | "검수 대기") => void;
 }) {
   const [format, setFormat] = useState<FormatTab>("카드뉴스");
   const [filter, setFilter] = useState<StatusFilter>("전체");
   const [openOlder, setOpenOlder] = useState<Record<string, boolean>>({});
+  const [showGen, setShowGen] = useState(false);
   const all = contentCards(rows);
-  if (!all.length) return <Empty>아직 만든 콘텐츠가 없어요. 시트 메뉴 [냥집사 마케팅] &gt; [5. 냥집사 콘텐츠 만들기]를 실행해 주세요.</Empty>;
-  // 결과는 카드뉴스 · 릴스 · FAQ · 블로그 포스팅 4가지만 (예전 형식 SNS·커뮤니티는 숨김)
+  // 결과는 카드뉴스 · 릴스 · FAQ · 블로그 포스팅 4가지만 (예전 형식 SNS·커뮤니티는 숨김), 삭제한 초안은 [삭제됨]에서만
+  const valid4 = all.filter((c) => (CONTENT_FORMATS as readonly string[]).includes(c.format));
+  const deleted = valid4.filter((c) => c.status === "삭제");
+  const valid = valid4.filter((c) => c.status !== "삭제");
+  const hidden = all.length - valid4.length;
+  const genBar = (
+    <div className="adm-gen__bar">
+      <button type="button" className="adm-btn adm-btn--icon" onClick={() => setShowGen((v) => !v)} aria-expanded={showGen} disabled={!onGenerate}>
+        <Icon name="spark" /> {generating ? "만드는 중…" : "콘텐츠 제작하기"}
+      </button>
+      <span className="adm-muted">관심도 TOP 5 에서 키워드를 골라 카드뉴스·릴스·FAQ·블로그 초안을 만들어요</span>
+    </div>
+  );
+  const genPanel = showGen && onGenerate && (
+    <ContentGenerate
+      interestRows={interestRows}
+      cards={valid}
+      busy={generating}
+      onStart={(req) => {
+        onGenerate(req);
+        setShowGen(false);
+      }}
+      onClose={() => setShowGen(false)}
+    />
+  );
+  if (!all.length)
+    return (
+      <div className="adm-studio">
+        {genBar}
+        {genPanel}
+        <Empty>아직 만든 콘텐츠가 없어요. [콘텐츠 제작하기]로 키워드를 골라 만들어 보세요.</Empty>
+      </div>
+    );
   // 같은 키워드·형식 초안은 최신 1개만 카드로 (이전 초안은 카드 안에서 펼쳐 봄)
-  const valid = all.filter((c) => (CONTENT_FORMATS as readonly string[]).includes(c.format));
-  const hidden = all.length - valid.length;
   const older = new Map<string, ContentCard[]>();
   const cards: ContentCard[] = [];
   for (const c of valid) {
@@ -570,10 +612,13 @@ export function ContentView({
   const pubsOf = (row: number) => published.filter((p) => p.content_row === row);
   const pubsOfCard = (c: ContentCard) => [c, ...olderOf(c)].flatMap((x) => pubsOf(x.row));
   const matches = (c: ContentCard, s: StatusFilter) => (s === "발행함" ? pubsOfCard(c).length > 0 : c.status === s);
-  const count = (s: StatusFilter) => inFormat.filter((c) => matches(c, s)).length;
-  const shown = filter === "전체" ? inFormat : inFormat.filter((c) => matches(c, filter));
+  const deletedIn = deleted.filter((c) => c.format === format);
+  const count = (s: StatusFilter) => (s === "삭제됨" ? deletedIn.length : inFormat.filter((c) => matches(c, s)).length);
+  const shown = filter === "전체" ? inFormat : filter === "삭제됨" ? deletedIn : inFormat.filter((c) => matches(c, filter));
   return (
     <div className="adm-studio">
+      {genBar}
+      {genPanel}
       <Kpis
         label="콘텐츠 요약"
         items={CONTENT_FORMATS.map((f) => ({
@@ -631,7 +676,17 @@ export function ContentView({
                     ))}
                   </div>
                   <div className="adm-ccard__actions">
-                    <button type="button" className="adm-btn adm-btn--ghost" onClick={() => onPublish(c)} disabled={!c.body} aria-label={`${c.keyword} ${c.format} 발행 기록하기`}>
+                    {onSetStatus &&
+                      (c.status === "삭제" ? (
+                        <button type="button" className="adm-iconbtn" onClick={() => onSetStatus(c, "검수 대기")} aria-label={`${c.keyword} ${c.format} 초안 되살리기`} title="되살리기">
+                          <Icon name="restore" />
+                        </button>
+                      ) : (
+                        <button type="button" className="adm-iconbtn is-danger" onClick={() => onSetStatus(c, "삭제")} aria-label={`${c.keyword} ${c.format} 초안 삭제`} title="삭제 (목록에서 숨김, [삭제됨]에서 되살릴 수 있어요)">
+                          <Icon name="trash" />
+                        </button>
+                      ))}
+                    <button type="button" className="adm-btn adm-btn--ghost" onClick={() => onPublish(c)} disabled={!c.body || c.status === "삭제"} aria-label={`${c.keyword} ${c.format} 발행 기록하기`}>
                       발행 기록하기
                     </button>
                     <button type="button" className="adm-btn" onClick={() => copy(key, c.body)} disabled={!c.body} aria-label={`${c.keyword} ${c.format} 내용 복사`}>

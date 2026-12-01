@@ -542,3 +542,28 @@
   .adm-pub__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .adm-pub__date { margin-left: 0; width: 100%; }
 }
+/* 콘텐츠 제작하기 */
+.adm-gen__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.adm-gen__bar .adm-muted { font-size: 13px; }
+.adm-btn--icon { display: inline-flex; align-items: center; gap: 6px; margin-left: 0; }
+.adm-gen { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--adm-primary); border-radius: 14px; background: #F7FBFD; }
+.adm-gen__head { display: flex; align-items: center; justify-content: space-between; }
+.adm-gen__head h2 { margin: 0; font-size: 16px; display: inline-flex; align-items: center; gap: 6px; }
+.adm-gen__step { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--adm-sub); }
+.adm-gen__kws { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.adm-gen__kw, .adm-gen__fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border: 1px solid var(--adm-line); border-radius: 10px; background: #fff; cursor: pointer; font-size: 14px; }
+.adm-gen__kw.is-on, .adm-gen__fmt.is-on { border-color: var(--adm-primary); background: #EEF7FC; }
+.adm-gen__kw input, .adm-gen__fmt input, .adm-gen__force input { accent-color: var(--adm-primary); width: 16px; height: 16px; }
+.adm-gen__rank { min-width: 30px; font-weight: 700; color: var(--adm-primary); }
+.adm-gen__made { color: #B4570B; font-weight: 600; }
+.adm-gen__formats { display: flex; flex-wrap: wrap; gap: 6px; }
+.adm-gen__fmt { padding: 6px 12px; }
+.adm-gen__force { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--adm-sub); }
+.adm-gen__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.adm-gen__foot p { margin: 0; font-size: 12px; }
+.adm-gen__foot .adm-btn { margin-left: 0; }
+.adm-gen__skipped { width: 100%; font-size: 12px; color: var(--adm-sub); }
+.adm-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--adm-line); background: #fff; color: var(--adm-sub); cursor: pointer; }
+.adm-iconbtn:hover { color: var(--navy); border-color: var(--adm-primary); }
+.adm-iconbtn.is-danger:hover { color: var(--adm-down); border-color: var(--adm-down); }
+.adm-iconbtn:focus-visible { outline: 2px solid var(--adm-primary); outline-offset: 1px; }
