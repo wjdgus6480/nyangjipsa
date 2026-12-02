@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:legacy": "node --test \"map-poc/tests/*.test.js\"",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run test:legacy && vite build"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run test:legacy && vite build && npm run check:size",
+    "check:size": "node tools/check-budgets.mjs"
   },
   "dependencies": {
     "@amplitude/analytics-browser": "2.49.2",

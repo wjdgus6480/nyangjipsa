@@ -196,7 +196,7 @@ export function HeroCat() {
     // 2) 표정 사진·움직임 지도 → 표정 캔버스 (못 불러오거나 WebGL 이 없으면 표정 없이 멈춘 모습)
     Promise.all([
       Promise.all(FACE_KEYS.map((k) => loadImage(file(`face-${k}.webp`)))),
-      Promise.all(FLOW_KEYS.map((k) => loadImage(file(`flow-${k}.png`)))),
+      Promise.all(FLOW_KEYS.map((k) => loadImage(file(`flow-${k}.webp`)))),
     ])
       .then(([faces, flows]) => {
         if (cancelled) return;
