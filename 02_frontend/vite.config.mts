@@ -25,6 +25,8 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     define: {
       "import.meta.env.VITE_NAVER_MAP_CLIENT_ID": JSON.stringify(naverKey),
+      // 배포 버전 (Vercel 이 빌드 때 주는 커밋 앞 7자리, 로컬은 "local") — 화면 오류가 어느 배포에서 났는지 구분
+      "import.meta.env.VITE_RELEASE": JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7)),
     },
     server: {
       port,

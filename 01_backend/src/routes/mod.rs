@@ -7,6 +7,7 @@ pub mod admin_growth;
 pub mod admin_publish;
 pub mod auth;
 pub mod chat;
+pub mod client_errors;
 pub mod directions;
 pub mod health;
 pub mod hospitals;
@@ -41,6 +42,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/route", get(directions::route))
         .route("/api/search/places", get(directions::search_places))
         .route("/api/stats", get(stats::stats))
+        .route("/api/client-errors", post(client_errors::report))
         .route("/api/share", post(share::create))
         .route("/api/share/{code}", get(share::resolve))
         .route("/s/{code}", get(share::open))

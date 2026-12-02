@@ -32,7 +32,7 @@ const MembersPage = lazy(() => import("../features/admin/MembersPage").then((m) 
 const InquiriesPage = lazy(() => import("../features/admin/InquiriesPage").then((m) => ({ default: m.InquiriesPage })));
 const ContentStudioPage = lazy(() => import("../features/admin/ContentStudioPage").then((m) => ({ default: m.ContentStudioPage })));
 const HospitalsAdminPage = lazy(() => import("../features/admin/AdminPlaceholderPages").then((m) => ({ default: m.HospitalsAdminPage })));
-const SettingsAdminPage = lazy(() => import("../features/admin/AdminPlaceholderPages").then((m) => ({ default: m.SettingsAdminPage })));
+const SettingsAdminPage = lazy(() => import("../features/admin/SettingsPage").then((m) => ({ default: m.SettingsAdminPage })));
 
 /** 따로 받는 화면을 불러오는 동안 보여 줄 짧은 안내 */
 function Loading() {

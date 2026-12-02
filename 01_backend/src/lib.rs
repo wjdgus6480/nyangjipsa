@@ -24,6 +24,7 @@ pub mod cat_friendly;
 pub mod cats;
 pub mod chat;
 pub mod cleanup;
+pub mod client_errors;
 pub mod collector;
 pub mod config;
 pub mod content_history;
