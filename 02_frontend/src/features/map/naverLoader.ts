@@ -27,6 +27,19 @@ export function onNaverAuthFailure(cb: () => void): () => void {
 export const naverReady = (): boolean => !!(window as unknown as { naver?: { maps?: unknown } }).naver?.maps;
 
 export const SDK_URL = "https://oapi.map.naver.com/openapi/v3/maps.js";
+/** 네이버 지도 바탕 그림·아이콘 서버 (index.html 의 /map 미리 연결과 같은 목록) */
+export const TILE_HOSTS = ["https://nrbe.pstatic.net", "https://ssl.pstatic.net"];
+
+/** 서버에 미리 연결 (이미 같은 연결 표시가 있으면 건너뜀) */
+export function preconnect(hosts: string[]) {
+  for (const h of hosts) {
+    if (document.head.querySelector(`link[rel="preconnect"][href="${h}"]`)) continue;
+    const l = document.createElement("link");
+    l.rel = "preconnect";
+    l.href = h;
+    document.head.appendChild(l);
+  }
+}
 
 export function loadNaverMaps(clientId: string): Promise<typeof naver.maps> {
   if (typeof window === "undefined" || typeof document === "undefined") {
@@ -35,6 +48,8 @@ export function loadNaverMaps(clientId: string): Promise<typeof naver.maps> {
   const w = window as unknown as { naver?: { maps?: typeof naver.maps } };
   if (w.naver?.maps) return Promise.resolve(w.naver.maps);
   if (!pending) {
+    // 홈 등 다른 화면에서 지도로 넘어온 경우: 스크립트를 받는 동안 바탕 지도 그림 서버에도 미리 연결
+    preconnect(TILE_HOSTS);
     pending = new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = `${SDK_URL}?ncpKeyId=${encodeURIComponent(clientId)}`;

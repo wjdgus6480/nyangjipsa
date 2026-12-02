@@ -1,6 +1,8 @@
 // 관리자 API. 서버가 매 요청 관리자 권한을 확인합니다 (비로그인 401, 일반 회원 403).
 import { request } from "./client";
 import type {
+  AdminClientErrorList,
+  ClientErrorStatus,
   AdminDashboard,
   AdminGrowth,
   AdminInquiryList,
@@ -87,3 +89,11 @@ export const getAdminInquiries = (q: { page: number; status?: InquiryStatus | ""
 /** PATCH /api/admin/inquiries/{id} — 처리 중으로 바꾸기 또는 답변 저장(답변 완료) */
 export const updateAdminInquiry = (id: string, body: { status: "received" | "in_progress" } | { answer: string }) =>
   request<{ ok: true }>(`/api/admin/inquiries/${encodeURIComponent(id)}`, { method: "PATCH", body });
+
+/** GET /api/admin/client-errors — 사용자 화면 오류 모음 (같은 오류는 묶어서 횟수로) */
+export const getClientErrors = (q: { page: number; status: ClientErrorStatus }, signal?: AbortSignal) =>
+  request<AdminClientErrorList>("/api/admin/client-errors", { query: q, signal });
+
+/** PATCH /api/admin/client-errors/{id} — 해결로 표시·다시 열기 */
+export const setClientErrorResolved = (id: number, resolved: boolean) =>
+  request<{ ok: boolean }>(`/api/admin/client-errors/${id}`, { method: "PATCH", body: { resolved } });

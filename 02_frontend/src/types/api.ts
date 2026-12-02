@@ -801,6 +801,38 @@ export interface AdminInquiryList {
   items: AdminInquiry[];
 }
 
+// ---------- 화면 오류 모음 (routes/client_errors.rs) ----------
+export type ClientErrorKind = "error" | "promise" | "chunk";
+export type ClientErrorStatus = "open" | "resolved" | "all";
+
+export interface AdminClientError {
+  id: number;
+  kind: ClientErrorKind;
+  message: string;
+  source: string | null;
+  stack: string | null;
+  last_path: string | null;
+  last_browser: string | null;
+  release: string | null;
+  count: number;
+  first_seen: string;
+  last_seen: string;
+  resolved_at: string | null;
+}
+
+export interface AdminClientErrorList {
+  items: AdminClientError[];
+  total: number;
+  page: number;
+  page_size: number;
+  /** 해결 안 된 오류 종류 수 */
+  open: number;
+  /** 최근 24시간에 난 오류 종류 수 */
+  last_24h: number;
+  /** 이 기간 동안 다시 안 난 오류는 자동으로 지움 (일) */
+  keep_days: number;
+}
+
 // ---------- 관리자 회원 관리 (routes/admin.rs) ----------
 export type MemberStatus = "pending" | "active" | "suspended" | "withdrawn";
 

@@ -4,6 +4,7 @@
 //! - `GET /users?page=1&page_size=20&status=active&q=검색어` 회원 목록 (이메일은 가림, 비밀번호 해시 제외)
 //! - `PATCH /users/{id}` `{status: "active"|"suspended"}` 이용 정지·해제 (정지하면 그 회원의 세션 삭제)
 //! - `GET /inquiries`, `PATCH /inquiries/{id}` 1:1 문의함 (routes/inquiries.rs)
+//! - `GET /client-errors`, `PATCH /client-errors/{id}` 화면 오류 모음 (routes/client_errors.rs)
 //! - `GET /dashboard?period=7d` 대시보드 숫자 (Amplitude + DB, `admin_dashboard.rs`)
 //! - `GET /growth?period=1d|7d|30d|custom&start=&end=` 성장 분석 (Amplitude, `admin_growth.rs`)
 //! - `GET /content/sheets`, `GET /content/sheet?name=` 콘텐츠 스튜디오 Google Sheets 읽기 (GAS, `admin_content.rs`)
@@ -38,6 +39,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/users/{id}", patch(update_user))
         .route("/inquiries", get(inquiries::admin_list))
         .route("/inquiries/{id}", patch(inquiries::admin_update))
+        .route("/client-errors", get(super::client_errors::admin_list))
+        .route(
+            "/client-errors/{id}",
+            patch(super::client_errors::admin_update),
+        )
         .route("/dashboard", get(super::admin_dashboard::dashboard))
         .route("/growth", get(super::admin_growth::growth))
         .route("/content/sheets", get(super::admin_content::list_sheets))

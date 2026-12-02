@@ -1,7 +1,8 @@
 // 행정구역 경계 가공: 행정동 GeoJSON(vuski/admdongkor) → 지도용 단계별 파일
 //
 //   cd 02_frontend/tools && npm install
-//   node build-regions.mjs <HangJeongDong_verYYYYMMDD.geojson> <출력 폴더(보통 ../map-poc/regions)>
+//   node build-regions.mjs <HangJeongDong_verYYYYMMDD.geojson> <출력 폴더(보통 ./regions-src)>
+//   그다음 02_frontend 에서 node tools/compact-regions.mjs → public/data/regions 에 배포용 .rc.json 생성
 //
 // 출력
 //   sido.json          시도 (행정동을 시도 코드로 합침)

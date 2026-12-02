@@ -567,3 +567,30 @@
 .adm-iconbtn:hover { color: var(--navy); border-color: var(--adm-primary); }
 .adm-iconbtn.is-danger:hover { color: var(--adm-down); border-color: var(--adm-down); }
 .adm-iconbtn:focus-visible { outline: 2px solid var(--adm-primary); outline-offset: 1px; }
+
+/* 설정 및 관리 — 화면 오류 모음 */
+.adm-err-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.adm-err-stat { background: var(--adm-card, #fff); border: 1px solid var(--adm-line, #E6EAF0); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.adm-err-stat span { font-size: 13px; color: var(--adm-sub); }
+.adm-err-stat b { font-size: 22px; }
+.adm-err-stat b.is-warn { color: var(--adm-down); }
+.adm-err-stat small { font-size: 11px; color: var(--adm-muted); }
+.adm-err-msg { word-break: break-word; }
+.adm-err-meta { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 12px 0; font-size: 13px; }
+.adm-err-meta dt { color: var(--adm-sub); }
+.adm-err-meta dd { margin: 0; word-break: break-all; }
+.adm-err-code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.adm-err-stack summary { cursor: pointer; font-size: 13px; color: var(--adm-sub); }
+.adm-err-stack pre { margin: 8px 0 0; max-height: 260px; overflow: auto; padding: 10px 12px; border-radius: 10px; background: #F5F7FA; font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+.adm-err-notes { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.8; color: var(--adm-sub); }
+.adm-err-notes code { font-size: 12px; background: #F1F3F5; padding: 1px 5px; border-radius: 4px; }
+.adm-err-card .adm-card__head { flex-wrap: wrap; gap: 10px; }
+.adm-err-card .adm-seg button { white-space: nowrap; }
+@media (max-width: 760px) {
+  .adm-err-stats { gap: 8px; }
+  .adm-err-stat { padding: 10px 12px; }
+  .adm-err-stat span { font-size: 12px; }
+  .adm-err-stat b { font-size: 18px; }
+  .adm-err-stat small { display: none; }
+}
+.adm-err-detail-wrap { min-width: 0; scroll-margin-top: 12px; }

@@ -8,6 +8,7 @@
 //! | `email_verifications` | 만료 후 7일 지난 인증 토큰 | 7일 안에 옛 메일 링크를 누르면 "만료됨" 안내를 보여 주려고 남김 |
 //! | `password_reset_tokens` | 만료 후 7일 지난 재설정 토큰 | 위와 같음 (재발송 제한은 최근 1시간만 봄) |
 //! | `chat_api_log` | 90일 지난 AI 호출 기록 | 최근 사용량·오류 확인용으로 90일 보관 |
+//! | `client_errors` | 30일 동안 다시 안 난 화면 오류 | 관리자 "설정 및 관리"에서 최근 오류만 보면 됨 |
 
 use std::time::Duration;
 
@@ -32,11 +33,16 @@ pub struct CleanupReport {
     pub email_verifications: u64,
     pub password_resets: u64,
     pub chat_logs: u64,
+    pub client_errors: u64,
 }
 
 impl CleanupReport {
     pub fn total(&self) -> u64 {
-        self.sessions + self.email_verifications + self.password_resets + self.chat_logs
+        self.sessions
+            + self.email_verifications
+            + self.password_resets
+            + self.chat_logs
+            + self.client_errors
     }
 }
 
@@ -70,11 +76,19 @@ pub async fn run_cleanup(pool: &PgPool) -> Result<CleanupReport, sqlx::Error> {
     .execute(pool)
     .await?
     .rows_affected();
+    let client_errors = sqlx::query(
+        "DELETE FROM client_errors WHERE last_seen < now() - make_interval(days => $1)",
+    )
+    .bind(crate::client_errors::KEEP_DAYS)
+    .execute(pool)
+    .await?
+    .rows_affected();
     Ok(CleanupReport {
         sessions,
         email_verifications,
         password_resets,
         chat_logs,
+        client_errors,
     })
 }
 
@@ -85,11 +99,12 @@ pub fn spawn_daily(pool: PgPool) {
         loop {
             match run_cleanup(&pool).await {
                 Ok(r) if r.total() > 0 => tracing::info!(
-                    "만료 데이터 정리: 세션 {} · 인증 토큰 {} · 재설정 토큰 {} · AI 호출 기록 {}",
+                    "만료 데이터 정리: 세션 {} · 인증 토큰 {} · 재설정 토큰 {} · AI 호출 기록 {} · 화면 오류 {}",
                     r.sessions,
                     r.email_verifications,
                     r.password_resets,
-                    r.chat_logs
+                    r.chat_logs,
+                    r.client_errors
                 ),
                 Ok(_) => tracing::debug!("만료 데이터 정리: 지울 것 없음"),
                 Err(e) => tracing::warn!("만료 데이터 정리 실패 (내일 다시 시도): {e}"),
