@@ -461,7 +461,8 @@ export function ComboLineChart({
 }
 
 /** 도넛 (비중). 가운데 합계, 옆에 범례(비율·수). 조각에 올리면 강조 */
-export function DonutChart({ items, unit, label, centerLabel }: { items: { key: string; name: string; value: number; color: string }[]; unit: string; label: string; centerLabel: string }) {
+/** centerValue: 가운데 숫자 (없으면 조각 합계). 방문자처럼 중복 제거한 실제 인원을 보여줄 때 씀 */
+export function DonutChart({ items, unit, label, centerLabel, centerValue }: { items: { key: string; name: string; value: number; color: string }[]; unit: string; label: string; centerLabel: string; centerValue?: number }) {
   const [hover, setHover] = useState<string | null>(null);
   const total = items.reduce((s, x) => s + x.value, 0);
   const size = 168;
@@ -502,7 +503,7 @@ export function DonutChart({ items, unit, label, centerLabel }: { items: { key: 
           })}
         </g>
         <text x="50%" y="46%" textAnchor="middle" className="adm-donut__total">
-          {fmtNum(shown ? shown.value : total)}
+          {fmtNum(shown ? shown.value : (centerValue ?? total))}
           {unit}
         </text>
         <text x="50%" y="60%" textAnchor="middle" className="adm-axis">

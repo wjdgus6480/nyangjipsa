@@ -39,7 +39,8 @@ pub const MAX_LOOKBACK_DAYS: u64 = 180;
 
 /// 진료비 조회 완료 (노스스타)
 pub const LOOKUP_EVENT: &str = "cost_viewed";
-/// 진료비 조회 전환 퍼널 (서비스 방문 → 진료비 메뉴 진입 → 조회 조건 선택 → 진료비 조회 완료)
+/// 진료비 조회 전환 퍼널 (서비스 방문 → 지도 조회 → 조회 조건 선택 → 진료비 조회 완료).
+/// `fee_menu_viewed` = 지도 화면(/map)을 연 것. 마지막 단계는 지도에서 본 진료비만 셈 (`funnel_query`)
 pub const FUNNEL_EVENTS: [&str; 4] = [
     "session_start",
     "fee_menu_viewed",
@@ -369,13 +370,14 @@ async fn load(c: &AmplitudeClient, p: &GrowthPeriod) -> Result<GrowthData, Strin
     let new = ev("_new");
     let lookup = ev(LOOKUP_EVENT);
     let repeat = where_is(ev(LOOKUP_EVENT), "repeat_view", &["true"]);
+    // 최초 유입(사람마다 바뀌지 않는 값) 기준 → 한 사람은 채널 1개, 채널 합계 = 방문자
     let channels_q = group_by(
-        group_by(ev("_active"), "user", "gp:utm_source"),
+        group_by(ev("_active"), "user", "gp:initial_utm_source"),
         "user",
-        "gp:referring_domain",
+        "gp:initial_referring_domain",
     );
     let hospital_q = group_by(ev("hospital_clicked"), "event", "click_type");
-    let funnel_q: Vec<Value> = FUNNEL_EVENTS.iter().map(|e| ev(e)).collect();
+    let funnel_q = funnel_query();
     let after_q = vec![
         ev(LOOKUP_EVENT),
         where_is(ev("hospital_clicked"), "click_type", &["call", "route"]),
@@ -608,6 +610,19 @@ pub fn channel_of(utm_source: &str, referring_domain: &str) -> &'static str {
     let d = referring_domain.trim().to_lowercase();
     let d = d.trim_start_matches("www.").trim_start_matches("m.");
     let is = |host: &str| d == host || d.ends_with(&format!(".{host}"));
+    // 로그인하고 돌아온 주소·우리 사이트 주소는 유입처가 아님 → 직접 방문으로
+    if is("kauth.kakao.com")
+        || is("accounts.kakao.com")
+        || is("logins.daum.net")
+        || is("accounts.google.com")
+        || is("nid.naver.com")
+        || d.contains("nyangjipsa")
+        || d == "localhost"
+        || d.starts_with("localhost:")
+        || d.starts_with("127.0.0.1")
+    {
+        return "direct";
+    }
     // 네이버 블로그·카페는 검색보다 SNS(커뮤니티)에 가까움
     if is("blog.naver.com") || is("cafe.naver.com") || is("cafe.daum.net") || is("tistory.com") {
         "sns"
@@ -655,6 +670,21 @@ fn classify_channels(seg: &Segmentation) -> Vec<Channel> {
     sum.sort_by(|a, b| b.1.total_cmp(&a.1));
     sum.into_iter()
         .map(|(key, users)| Channel { key, users })
+        .collect()
+}
+
+/// 진료비 조회 퍼널 조건. 마지막 단계(cost_viewed)는 지도에서 본 것(`surface = map`)만 셈.
+/// AI 상담 비교표로 본 진료비(surface = home/chatbot)는 지도 흐름이 아니라 이 퍼널에서 뺌
+fn funnel_query() -> Vec<Value> {
+    FUNNEL_EVENTS
+        .iter()
+        .map(|e| {
+            if *e == LOOKUP_EVENT {
+                where_is(ev(e), "surface", &["map"])
+            } else {
+                ev(e)
+            }
+        })
         .collect()
 }
 
@@ -756,6 +786,19 @@ mod tests {
     }
 
     #[test]
+    fn funnel_counts_only_map_lookups() {
+        let q = funnel_query();
+        let keys: Vec<&str> = q
+            .iter()
+            .map(|e| e["event_type"].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, FUNNEL_EVENTS);
+        assert!(q[..3].iter().all(|e| e.get("filters").is_none()));
+        assert_eq!(q[3]["filters"][0]["subprop_key"], "surface");
+        assert_eq!(q[3]["filters"][0]["subprop_value"][0], "map");
+    }
+
+    #[test]
     fn channels_by_utm_then_referrer() {
         assert_eq!(channel_of("share", ""), "share");
         assert_eq!(channel_of("naver", "(none)"), "search");
@@ -767,6 +810,14 @@ mod tests {
         assert_eq!(channel_of("", "www.google.co.kr"), "search");
         assert_eq!(channel_of("", "l.instagram.com"), "sns");
         assert_eq!(channel_of("", "example.org"), "referral");
+        // 로그인 리다이렉트·자사 주소는 직접 방문
+        assert_eq!(channel_of("EMPTY", "kauth.kakao.com"), "direct");
+        assert_eq!(channel_of("", "accounts.kakao.com"), "direct");
+        assert_eq!(channel_of("", "accounts.google.com"), "direct");
+        assert_eq!(channel_of("", "nyangjipsa-api.onrender.com"), "direct");
+        assert_eq!(channel_of("", "localhost:5173"), "direct");
+        // 카카오 공유로 들어온 것은 그대로 SNS
+        assert_eq!(channel_of("", "talk.kakao.com"), "sns");
 
         let seg = Segmentation {
             found: true,

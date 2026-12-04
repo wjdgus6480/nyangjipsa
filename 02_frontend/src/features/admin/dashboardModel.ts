@@ -29,8 +29,8 @@ export function allowedIntervals(period: DashboardPeriodKey): Interval[] {
 
 /** 핵심 이벤트 (04_docs/08_분석_이벤트_Amplitude.md) — 화면 이름과 설명 */
 export const EVENT_INFO: Record<string, { label: string; help: string }> = {
-  active_users: { label: "활성 사용자", help: "하루에 한 번이라도 냥집사를 쓴 사람" },
-  landing_viewed: { label: "방문자", help: "홈이나 랜딩 화면을 연 사람" },
+  active_users: { label: "방문자", help: "기간 중 한 번이라도 냥집사를 쓴 사람 (한 사람은 1명으로)" },
+  landing_viewed: { label: "첫 화면 본 사람", help: "홈이나 랜딩 화면을 연 사람 (지도·공유 링크로 바로 온 사람은 빠짐)" },
   consult_started: { label: "AI 상담 시작", help: "AI 가 첫 질문에 답한 사람" },
   consult_completed: { label: "상담 완료", help: "병원·가격·답변 결과를 받은 사람" },
   cost_viewed: { label: "진료비 조회", help: "지도 정보창이나 AI 비교표로 진료비를 확인한 사람" },
@@ -38,13 +38,14 @@ export const EVENT_INFO: Record<string, { label: string; help: string }> = {
   result_shared: { label: "카톡 공유", help: "병원 정보를 카카오톡으로 공유한 사람" },
   // 진료비 조회 퍼널 (성장 분석)
   session_start: { label: "서비스 방문", help: "냥집사를 연 사람 (방문 세션 시작)" },
-  fee_menu_viewed: { label: "진료비 메뉴 진입", help: "병원·진료비 지도 화면을 연 사람" },
+  fee_menu_viewed: { label: "지도 조회", help: "병원·진료비 지도 화면을 연 사람" },
   fee_filter_selected: { label: "조회 조건 선택", help: "종류·반경·지역·내 위치를 고른 사람" },
 };
 
 /** 노스스타: 진료비 조회 사용자 수 */
 export const NORTH_STAR = "cost_viewed";
-export const KPI_KEYS = ["landing_viewed", "consult_started", "consult_completed", "cost_viewed", "hospital_clicked"] as const;
+/** 첫 칸 '방문자' = Amplitude _active (성장 분석의 방문자와 같은 기준) */
+export const KPI_KEYS = ["active_users", "consult_started", "consult_completed", "cost_viewed", "hospital_clicked"] as const;
 
 /**
  * 이전 기간 대비 증감률 (0.12 = +12%).

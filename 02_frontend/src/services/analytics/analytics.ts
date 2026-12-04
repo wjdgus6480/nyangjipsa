@@ -30,7 +30,7 @@ export type AnalyticsEvent =
   | "landing_interaction"
   | "consult_started"
   | "consult_completed"
-  // 진료비 조회 퍼널 (진료비 메뉴 진입 → 조회 조건 선택 → 진료비 조회 완료 = cost_viewed)
+  // 진료비 조회 퍼널 (지도 조회 → 조회 조건 선택 → 진료비 조회 완료 = 지도에서 본 cost_viewed)
   | "fee_menu_viewed"
   | "fee_filter_selected"
   | "cost_viewed"

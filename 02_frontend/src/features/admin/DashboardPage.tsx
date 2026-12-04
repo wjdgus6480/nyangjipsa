@@ -214,7 +214,7 @@ function FunnelCard({ d }: { d: AdminDashboard }) {
       ) : (
         <>
           <p className="adm-insight">
-            방문자 <b>100명 중 {fmtNum(Math.round((nsRow?.ofFirst ?? 0) * 1000) / 10)}명</b>이 진료비까지 조회했어요
+            첫 화면 본 사람 <b>100명 중 {fmtNum(Math.round((nsRow?.ofFirst ?? 0) * 1000) / 10)}명</b>이 진료비까지 조회했어요
             {worst && worst.drop != null && worst.drop > 0 && (
               <>
                 {" "}· 가장 많이 빠지는 곳: <b>{rows[rows.indexOf(worst) - 1].label} → {worst.label}</b> ({fmtPct(worst.drop, 0)} 이탈)
@@ -230,7 +230,7 @@ function FunnelCard({ d }: { d: AdminDashboard }) {
                 </div>
                 <div
                   className="adm-funnel__track"
-                  title={`${r.label}: ${fmtNum(r.users)}명 (방문자의 ${fmtPct(r.ofFirst)}) · 이전 기간 ${fmtNum(r.previous)}명`}
+                  title={`${r.label}: ${fmtNum(r.users)}명 (첫 단계의 ${fmtPct(r.ofFirst)}) · 이전 기간 ${fmtNum(r.previous)}명`}
                 >
                   <div className="adm-funnel__bar" style={{ width: `${Math.max(r.users > 0 ? 1.5 : 0, r.ofFirst * 100)}%` }} />
                 </div>
@@ -267,11 +267,11 @@ function ActiveUsersCard({ d, interval }: { d: AdminDashboard; interval: Interva
   const avgNote = interval === "day" ? "" : " (하루 평균)";
   return (
     <Card
-      title="일일 활성 사용자"
-      desc={`하루 동안 냥집사를 한 번이라도 쓴 사람${avgNote}${d.period.key === "today" ? " · 최근 14일" : ""}`}
+      title="일별 방문자"
+      desc={`그날 냥집사를 한 번이라도 쓴 사람 · 재방문은 날마다 세므로 막대 합은 기간 방문자보다 클 수 있어요${avgNote}${d.period.key === "today" ? " · 최근 14일" : ""}`}
       action={m ? <span className="adm-card__num">{fmtNum(m.current)}명<small> 기간 전체</small></span> : undefined}
     >
-      {!m ? <EmptyChart>{notConnectedText(d)}</EmptyChart> : !hasAny(values) ? <EmptyChart>이 기간에 사용 기록이 없어요</EmptyChart> : <BarChart data={buckets} unit="명" label="일일 활성 사용자" />}
+      {!m ? <EmptyChart>{notConnectedText(d)}</EmptyChart> : !hasAny(values) ? <EmptyChart>이 기간에 사용 기록이 없어요</EmptyChart> : <BarChart data={buckets} unit="명" label="일별 방문자" />}
     </Card>
   );
 }
