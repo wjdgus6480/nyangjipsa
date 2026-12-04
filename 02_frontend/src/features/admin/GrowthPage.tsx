@@ -297,8 +297,11 @@ function ChannelsCard({ d }: { d: Data }) {
   const items = a.channels.map((c) => ({ key: c.key, name: CHANNELS[c.key]?.label ?? c.key, value: c.users, color: CHANNELS[c.key]?.color ?? COLORS.previous }));
   const top = items[0];
   const total = items.reduce((s, x) => s + x.value, 0);
+  // 가운데 = 실제 방문자(중복 제거, KPI 와 같은 값). 로그인으로 기기가 합쳐진 사람은 처음 경로가 둘로 남아 조각 합이 조금 클 수 있음
+  const visitors = d.kpis.visitors.current;
+  const dup = Math.max(0, total - visitors);
   return (
-    <Card title="유입 채널별 비중" desc="방문자가 어디서 들어왔는지 (utm → 들어온 사이트 순으로 분류, 실제 들어온 채널만)">
+    <Card title="유입 채널별 비중" desc="방문자가 처음 어디서 들어왔는지 (한 사람당 채널 1개 · utm → 들어온 사이트 순, 로그인 주소 제외)">
       {a.channels_error ? (
         <EmptyChart height={200}>{a.channels_error}</EmptyChart>
       ) : total === 0 ? (
@@ -308,7 +311,8 @@ function ChannelsCard({ d }: { d: Data }) {
           <p className="adm-insight">
             가장 많이 들어온 곳은 <b>{top.name}</b> ({pct(top.value / total)})이에요
           </p>
-          <DonutChart items={items} unit="명" label="유입 채널별 방문자" centerLabel="방문자" />
+          <DonutChart items={items} unit="명" label="유입 채널별 방문자" centerLabel="방문자" centerValue={visitors} />
+          {dup > 0 && <p className="adm-foot">기기를 바꿔 로그인한 {fmtNum(dup)}명은 처음 들어온 경로가 둘이라 두 채널에 함께 잡혔어요 (비율은 채널 합 {fmtNum(total)}명 기준)</p>}
           <p className="adm-foot">{items.map((i) => `${i.name}: ${CHANNELS[i.key]?.help ?? ""}`).join(" · ")}</p>
         </>
       )}

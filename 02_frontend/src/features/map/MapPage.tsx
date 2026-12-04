@@ -110,7 +110,7 @@ export function MapPage() {
     setSelectedPlace((prev) => (id == null ? null : (itemsRef.current.find((x) => x.id === id) ?? (prev?.id === id ? prev : null))));
   }, []);
 
-  // 진료비 메뉴(병원·진료비 지도) 진입 — 화면이 열릴 때 한 번
+  // 지도 조회(병원·진료비 지도 화면 진입) — 화면이 열릴 때 한 번. 이벤트 이름은 Amplitude 기록 유지를 위해 그대로 둠
   useEffect(() => {
     analytics.track("fee_menu_viewed", { surface: "map" });
   }, []);
